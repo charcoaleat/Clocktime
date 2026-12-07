@@ -8,7 +8,7 @@ Get `FocusNghiMat.exe` from the repository's latest release (or from the reposit
 
 ## Features
 
-- A focused timer dashboard with configurable work/rest durations and an eight-step cycle.
+- A focused timer dashboard with configurable work/rest durations and an editable timeline of work/rest blocks.
 - A low-overhead remaining-time bar with a single moving gradient highlight and the active phase countdown inside its cycle segment.
 - Focus timer, four ready-made work/rest rhythms, custom durations, and a 20-second eye-rest option.
 - Optional tracking for multiple chosen Windows apps. Time counts only while a selected app is foreground and there has been keyboard/mouse activity in the previous 75 seconds. Other apps do not count.
@@ -51,3 +51,7 @@ python -m PyInstaller --onefile --noconsole --name FocusNghiMat --add-data "asse
 ```
 
 The executable is created in `dist/`.
+
+## Maintainer quick reference
+
+See [`MAINTAINER_NOTES.md`](MAINTAINER_NOTES.md) before making changes. It documents the state model, the exact functions for the timeline/gradient/tracker, build commands, validation checks, and the invariants that prevent regressions.
