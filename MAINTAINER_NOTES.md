@@ -12,22 +12,40 @@ This file is a short orientation guide for future edits. Read it before opening 
 ## Where to edit
 
 - Constants, colors, presets, and icon loading: top of `focus-rest-desktop.py`.
+- Preset presentation: `_preset_display_text` and `_preset_display_labels`. Persisted preset keys remain unchanged for compatibility; UI labels always show focus/short/long values, while a saved custom preset reflects the current three duration settings.
 - Plan persistence and block activation: `_load_plan`, `_save_plan`, `_activate_plan_block` (around lines 180–230).
 - Main layout: `_build` (around line 500).
+- Taskbar/tray behavior: `_set_taskbar_style`, `_start_tray`, `_hide_to_tray`, `_show_from_tray`.
+- Single-instance startup: `acquire_single_instance` owns a named Windows mutex. A second launch sets the named event, exits immediately, and the primary process receives it through `_poll_instance_event` to restore/raise the existing window.
+- Tray remaining-minute badge: `_build_tray_badge`, `_update_tray_badge`; updates only when the displayed minute changes.
+- Custom accent dropdown: `_open_preset_popup` (native `tk.Menu` borders are not themeable on Windows).
+  It intentionally does not call `grab_set`: focus controls its lifetime, and its callback runs with `after_idle` only after destruction. A hidden borderless popup must never own input, otherwise it can block the whole app and appear frozen.
+- Themed notices and confirmations: `_message_dialog`, `_notify`, `_confirm`; avoid native `tkinter.messagebox`, which breaks the dark theme on Windows.
 - Timeline scrolling/drawing: `_draw_timeline`, `_draw_timeline_scrollbar`, `_timeline_mousewheel`.
-- Main phase progress and moving gradient: `_current_phase_progress`, `_current_cycle_progress`, `_position_gradient_band`, `_draw_timer_bar`.
+- Main phase progress and moving gradient: `_current_phase_progress`, `_current_cycle_progress`, `_position_gradient_band`, `_draw_timer_bar`. The filled duration is a visual mask; periodic band copies keep the gradient moving beyond the right edge and wrapping without a stop/fade reset. Hover state is held in `timer_bar_hovered`.
 - Timer state transitions: `_toggle_timer`, `_timer_tick`, `_complete_phase`, `_reset_timer`.
 - App tracking/dashboard: `_select_target_app`, `_tracker_tick`, `_refresh_dashboard`.
+- App-focus gate: `_tracked_app_is_active`, `_pause_for_app_focus`, `_app_focus_gate_tick`, `_toggle_app_focus_mode`. The poll is intentionally faster than the five-second activity logger so focus resumes promptly.
+- Rest notification: `_open_break_settings`, `_apply_break_overlay_geometry`, `_show_break_overlay`, `_update_break_overlay`, `_extend_break`, `_dismiss_break_overlay`, `_skip_break_from_overlay`. It is a non-modal `Toplevel`; never add `grab_set`, because the main timer must keep ticking. Start/end sounds have separate enabled/name settings and preview through `_play_break_sound`. The persisted display defaults are 80% opacity and `large` centered size. `_extend_break` changes only the active `phase_seconds`; it does not rewrite `plan_blocks`.
+- Per-app live counters: `_update_app_clocks`; database totals are refreshed by `_refresh_dashboard`, with the sub-five-second active interval added from `last_sample` for a smooth count-up display.
 - Heatmap/export: `_draw_heatmap`, `_export_csv`.
+  Heat levels are fixed at 0, 1–29, 30–119, 120–239, and 240+ minutes; the build-time legend widgets expose the same thresholds through themed tooltips.
 
 ## Important invariants
 
 1. The large timer bar is progress for the current block only. Use `_current_cycle_progress()`; do not divide by the sum of all plan blocks.
 2. The lower timeline is the only horizontally scrollable area. Keep the `CHU KỲ` label outside `timeline_canvas` so it does not move with the blocks.
+   Phase selection intentionally uses `<Double-Button-1>`; do not change it back to a single-click binding.
 3. `plan_blocks` is the source of truth for block durations. `phase_seconds` mirrors the active block; update both when selecting a block.
 4. Do not put unsupported options such as `highlightthickness` on `tk.Menu` (Tk raises at startup). Those options are valid for many widgets, but not menus.
 5. Keep countdown text above progress/gradient canvas items with `canvas.tag_raise(timer_items["clock"])`.
 6. Tracking records only foreground executable names and aggregate seconds after recent input; it does not collect window titles, keystrokes, screenshots, or content.
+   The selected app list, `tracking_enabled`, and `app_focus_mode` intentionally persist across restarts.
+7. Closing the window withdraws it to the tray; only `_close()` exits and closes SQLite. Keep timer/tracker callbacks alive while hidden.
+8. App-focus gating applies only to `focus`. Never pause `short`, `long`, or `eye` phases when a selected app is inactive. Automatic app pauses must preserve the current focus segment rather than saving/resetting it.
+   `app_focus_mode` is a child of `tracking`: its UI is disabled while tracking is off, and initialization must not restore it unless `tracking_enabled` is also true.
+9. The rest overlay must be dismissed on phase change, reset, skip, and app exit. Hiding the overlay does not pause or reset the underlying break.
+10. Keep the single-instance mutex handle alive until `_close()`. Do not replace the named event with a blocking wait on Tk's UI thread.
 
 ## Fast validation
 
@@ -44,6 +62,7 @@ Do not launch the executable as part of an unattended build check. The app is a 
 pyinstaller --clean --noconfirm --onefile --noconsole `
   --name FocusNghiMat `
   --distpath outputs `
+  --icon "assets/icons/png/clocktime-app.png" `
   --add-data "assets/icons/png;icons" focus-rest-desktop.py
 ```
 
