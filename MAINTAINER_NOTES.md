@@ -14,11 +14,18 @@ This file is a short orientation guide for future edits. Read it before opening 
 - Constants, colors, presets, and icon loading: top of `focus-rest-desktop.py`.
 - Preset presentation: `_preset_display_text` and `_preset_display_labels`. Persisted preset keys remain unchanged for compatibility; UI labels always show focus/short/long values, while a saved custom preset reflects the current three duration settings.
 - Plan persistence and block activation: `_load_plan`, `_save_plan`, `_activate_plan_block` (around lines 180–230).
-- Main layout: `_build`, with a fixed title bar and a vertically scrollable page.
-  Timer, timeline, app tracking, and calendar each have their own controls. The
-  timeline consumes its wheel events before the page scroll handler runs.
-- Shared desktop styling: palette constants at the top, `_button`, `_card`,
-  `_stat_tile`, `_dialog_shell`, and `_open_preset_popup`. References for the
+- Main layout: `_build`, with a fixed title bar, compact view switcher, and a
+  vertically scrollable page. The focus view is intentionally sparse: the
+  clock, one primary action, timeline, and a collapsed app-tracking row. The
+  activity view owns stats and the heatmap. The timeline consumes its wheel
+  events before the page scroll handler runs.
+- Shared desktop styling: palette constants at the top, `SoftButton`,
+  `_button`, `_stat_tile`, `_dialog_shell`, and `_open_preset_popup`.
+  `SoftButton` uses antialiased Pillow backgrounds and short hover transitions;
+  it exposes the small Button API used by state updates, supports keyboard
+  invocation, and cleans up animation callbacks and variable traces on destroy.
+  Use `_compact_preset_text` on the main view; full labels stay in the dropdown.
+  References for the
   preview are [Untitled UI](https://www.untitledui.com/react/components/buttons)
   for action hierarchy, [Tailwind UI](https://tailwindcss.com/blog/tailwind-ui-now-with-react-and-vue-support)
   public material for dashboard grouping, [ReUI](https://reui.io/components/button-group)
