@@ -16,9 +16,15 @@ This file is a short orientation guide for future edits. Read it before opening 
 - Plan persistence and block activation: `_load_plan`, `_save_plan`, `_activate_plan_block` (around lines 180–230).
 - Main layout: `_build`, with a fixed title bar, compact view switcher, and a
   vertically scrollable page. The focus view is intentionally sparse: the
-  clock, one primary action, timeline, and a collapsed app-tracking row. The
+  clock, one primary action, timeline, and a collapsible app-tracking row
+  (expanded by default). The
   activity view owns stats and the heatmap. The timeline consumes its wheel
   events before the page scroll handler runs.
+  The compact toolbar combines navigation/preset/settings. Playback controls
+  belong together around Start; only add/remove pair actions belong to the
+  timeline. App selection sits by its heading, tracking and its dependent
+  app-focus mode share a separate group. Short plans fill the timeline width;
+  long plans preserve readable block widths and scroll horizontally.
 - Shared desktop styling: palette constants at the top, `SoftButton`,
   `_button`, `_stat_tile`, `_dialog_shell`, and `_open_preset_popup`.
   `SoftButton` uses antialiased Pillow backgrounds and short hover transitions;

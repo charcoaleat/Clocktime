@@ -627,7 +627,7 @@ class FocusApp:
         self.root.iconphoto(True, self.app_icon)
         self.root.overrideredirect(True)
         x, y, work_width, work_height = self._window_work_area()
-        width, height = min(960, work_width), min(820, work_height)
+        width, height = min(840, work_width), min(650, work_height)
         self.root.geometry(f"{width}x{height}+{x + (work_width - width) // 2}"
                            f"+{y + (work_height - height) // 2}")
         self.root.minsize(min(760, work_width), min(600, work_height))
@@ -904,15 +904,6 @@ class FocusApp:
             if text == "□":
                 self.maximize_button = button
 
-        navigation = tk.Frame(self.root, bg=BG)
-        navigation.pack(pady=(9, 0))
-        self.view_buttons = {}
-        for key, label in (("focus", "Tập trung"), ("activity", "Hoạt động")):
-            button = self._button(navigation, label, lambda value=key: self._set_view(value), quiet=True)
-            button.config(padx=19, pady=8, radius=16)
-            button.pack(side="left", padx=3)
-            self.view_buttons[key] = button
-
         viewport = tk.Frame(self.root, bg=BG)
         viewport.pack(fill="both", expand=True)
         page_scroll = ttk.Scrollbar(viewport, orient="vertical", style="Clocktime.Vertical.TScrollbar")
@@ -920,7 +911,7 @@ class FocusApp:
                                 yscrollincrement=28, yscrollcommand=page_scroll.set)
         page_canvas.pack(side="left", fill="both", expand=True)
         page_scroll.config(command=page_canvas.yview)
-        outer = tk.Frame(page_canvas, bg=BG, padx=34, pady=16)
+        outer = tk.Frame(page_canvas, bg=BG, padx=24, pady=12)
         self.page = outer
         self.page_canvas = page_canvas
         page_window = page_canvas.create_window(0, 0, anchor="nw", window=outer)
@@ -953,51 +944,68 @@ class FocusApp:
             page_canvas.itemconfigure(page_window, width=event.width), resize_page(event)))
         self.root.bind("<MouseWheel>", scroll_page, add="+")
         self.root.bind("<FocusIn>", reveal_keyboard_focus, add="+")
-        self.views = {name: tk.Frame(outer, bg=BG) for name in ("focus", "activity")}
-        timer = self.views["focus"]
-        self.timeline_card = timer
+        toolbar = tk.Frame(outer, bg=BG)
+        toolbar.pack(fill="x", pady=(0, 8))
+        navigation = tk.Frame(toolbar, bg=BG)
+        navigation.pack(side="left")
+        self.view_buttons = {}
+        for key, label in (("focus", "Tập trung"), ("activity", "Hoạt động")):
+            button = self._button(navigation, label,
+                                  lambda value=key: self._set_view(value), quiet=True)
+            button.config(padx=13, pady=6, radius=14, font=("Segoe UI", 9))
+            button.pack(side="left", padx=(0, 4))
+            self.view_buttons[key] = button
 
-        setup_row = tk.Frame(timer, bg=BG)
-        setup_row.pack(fill="x", pady=(0, 15))
+        setup_row = tk.Frame(toolbar, bg=BG)
+        setup_row.pack(side="right")
         self.preset = tk.StringVar(value=self.timer_preset if self.timer_preset in TIMER_PRESETS else "Tùy chỉnh")
         self.preset_display = tk.StringVar(value=self._compact_preset_text())
         self.preset.trace_add("write", lambda *_: self.preset_display.set(self._compact_preset_text()))
         self.preset_button = SoftButton(setup_row, textvariable=self.preset_display,
                                         command=self._show_preset_menu, bg=BG, fg=MUTED,
-                                        padx=12, pady=7, radius=12)
+                                        padx=10, pady=5, radius=10, font=("Segoe UI", 9))
         self.preset_button.tooltip_text = "Nhịp: tập trung / nghỉ ngắn / nghỉ dài (phút)"
         self._bind_tooltip(self.preset_button)
         self.preset_button.pack(side="left")
         self.break_settings_button = self._button(setup_row, "", self._open_break_settings,
                                                    icon="settings", quiet=True)
         self.break_settings_button.tooltip_text = "Màn hình nghỉ & âm thanh"
-        self.break_settings_button.pack(side="right")
+        self.break_settings_button.config(padx=7, pady=5)
+        self.break_settings_button.pack(side="left", padx=(5, 0))
+
+        self.views = {name: tk.Frame(outer, bg=BG) for name in ("focus", "activity")}
+        timer = self.views["focus"]
+        self.timeline_card = timer
 
         self.phase_caption = tk.Label(timer, bg=BG, fg=GREEN, font=("Segoe UI", 11))
-        self.phase_caption.pack(pady=(4, 0))
+        self.phase_caption.pack(pady=(3, 0))
         timer_face = tk.Frame(timer, bg=BG)
-        timer_face.pack(fill="x", padx=45)
-        self.timer_canvas = tk.Canvas(timer_face, bg=BG, height=158, width=1, highlightthickness=0)
+        timer_face.pack(fill="x", padx=16)
+        self.timer_canvas = tk.Canvas(timer_face, bg=BG, height=122, width=1, highlightthickness=0)
         self.timer_canvas.pack(fill="x")
         self.timer_canvas.bind("<Configure>", lambda _e: self._draw_timer_bar())
         self.timer_canvas.bind("<Enter>", lambda _e: self._set_timer_bar_hovered(True))
         self.timer_canvas.bind("<Leave>", lambda _e: self._set_timer_bar_hovered(False))
         self.next_phase_label = tk.Label(timer, bg=BG, fg=MUTED, font=("Segoe UI", 10))
-        self.next_phase_label.pack(pady=(12, 18))
+        self.next_phase_label.pack(pady=(3, 10))
         self._bind_tooltip(self.next_phase_label)
         control_group = tk.Frame(timer, bg=BG)
         control_group.pack()
         self._button(control_group, "", self._reset_timer, icon="rotate", quiet=True).pack(
-            side="left", padx=(0, 14))
+            side="left", padx=(0, 3))
+        self._button(control_group, "", self._previous_phase, icon="back", quiet=True).pack(
+            side="left", padx=(0, 11))
         self.start_button = self._button(control_group, "Bắt đầu", self._toggle_timer, True, "play")
         self.start_button.config(width=128, padx=17, pady=11, radius=22)
         self.start_button.pack(side="left")
         self._button(control_group, "", self._skip_phase, icon="skip", quiet=True).pack(
-            side="left", padx=(14, 0))
+            side="left", padx=(11, 3))
+        self._button(control_group, "", self._start_eye_break, icon="eye", quiet=True).pack(
+            side="left", padx=(0, 0))
         self.eye_hint = tk.Label(timer, bg=BG, fg=GREEN, font=("Segoe UI", 9))
 
         cycle_wrap = tk.Frame(timer, bg=BG)
-        cycle_wrap.pack(fill="x", pady=(28, 0))
+        cycle_wrap.pack(fill="x", pady=(16, 0))
         cycle_head = tk.Frame(cycle_wrap, bg=BG)
         cycle_head.pack(fill="x", pady=(0, 5))
         self.cycle_label = tk.Label(cycle_head, text="Chu kỳ", bg=BG, fg=MUTED, font=("Segoe UI", 9))
@@ -1006,8 +1014,6 @@ class FocusApp:
         self._bind_tooltip(self.cycle_label)
         plan_tools = tk.Frame(cycle_head, bg=BG)
         plan_tools.pack(side="right")
-        self._button(plan_tools, "", self._previous_phase, icon="back", quiet=True).pack(side="left")
-        self._button(plan_tools, "", self._start_eye_break, icon="eye", quiet=True).pack(side="left")
         self.remove_cycle_button = self._button(plan_tools, "−", self._remove_plan_pair, quiet=True)
         self.remove_cycle_button.config(width=2, padx=5, pady=5)
         self.remove_cycle_button.tooltip_text = "Bỏ cặp tập trung + nghỉ cuối"
@@ -1032,29 +1038,34 @@ class FocusApp:
             widget.bind("<Button-5>", lambda _e: self._timeline_mousewheel_delta(1))
         self.timeline_canvas.bind("<Configure>", lambda _e: self._draw_timeline())
         summary = tk.Frame(timer, bg=BG)
-        summary.pack(fill="x", pady=(9, 0))
+        summary.pack(fill="x", pady=(5, 0))
         self.finish_summary = tk.Label(summary, bg=BG, fg=MUTED, font=("Segoe UI", 9))
         self.finish_summary.pack(side="left")
         self.plan_summary = tk.Label(summary, bg=BG, fg=MUTED, font=("Segoe UI", 9))
         self.plan_summary.pack(side="right")
 
         dashboard = tk.Frame(timer, bg=BG)
-        dashboard.pack(fill="x", pady=(25, 0))
+        dashboard.pack(fill="x", pady=(16, 0))
         self.tracking_card = dashboard
-        tk.Frame(dashboard, bg=STROKE, height=1).pack(fill="x", pady=(0, 10))
+        tk.Frame(dashboard, bg=STROKE, height=1).pack(fill="x", pady=(0, 7))
         app_head = tk.Frame(dashboard, bg=BG)
         app_head.pack(fill="x")
-        self.apps_expanded = False
-        self.apps_disclosure = self._button(app_head, "Ứng dụng  ⌄", self._toggle_apps_panel, quiet=True)
+        self.apps_expanded = True
+        self.apps_disclosure = self._button(app_head, "Ứng dụng  ⌃", self._toggle_apps_panel, quiet=True)
         self.apps_disclosure.config(padx=0, fg=MUTED)
         self.apps_disclosure.pack(side="left")
-        self.tracker_button = self._button(app_head, "Theo dõi", self._toggle_tracking, icon="eye", quiet=True)
-        self.tracker_button.pack(side="right", padx=(8, 0))
-        self.app_focus_button = self._button(app_head, "", self._toggle_app_focus_mode, icon="target", quiet=True)
-        self.app_focus_button.pack(side="right")
         self.target_button = self._button(app_head, "", self._select_target_app, icon="plus", quiet=True)
-        self.target_button.pack(side="right", padx=5)
+        self.target_button.tooltip_text = "Thêm ứng dụng theo dõi"
+        self.target_button.pack(side="left", padx=(6, 0))
+        tracking_group = tk.Frame(app_head, bg=BG)
+        tracking_group.pack(side="right")
+        self.tracker_button = self._button(tracking_group, "Theo dõi", self._toggle_tracking, icon="eye", quiet=True)
+        self.tracker_button.pack(side="left")
+        tk.Frame(tracking_group, bg=STROKE, width=1, height=18).pack(side="left", padx=8)
+        self.app_focus_button = self._button(tracking_group, "Theo app", self._toggle_app_focus_mode, icon="target", quiet=True)
+        self.app_focus_button.pack(side="left")
         self.tracked_apps_frame = tk.Frame(dashboard, bg=BG)
+        self.tracked_apps_frame.pack(fill="x", pady=(5, 0))
 
         activity = self.views["activity"]
         stats = tk.Frame(activity, bg=BG)
@@ -1635,7 +1646,7 @@ class FocusApp:
         if not self.gradient_items or "clock" not in self.timer_items:
             return
         canvas = self.timer_canvas
-        start, top, bottom = 2, 151, 155
+        start, top, bottom = 2, 115, 119
         width = max(1, canvas.winfo_width() - 4)
         # The large bar is local to the active block.  Its denominator comes
         # from that block alone; the full plan length is used only by the
@@ -1697,6 +1708,9 @@ class FocusApp:
         self.cycle_segment_items = []
         self.timeline_key = key
         segment_widths = [max(48.0, duration / 60 * 2.4) for duration in durations]
+        natural_width = sum(segment_widths)
+        if natural_width < width:
+            segment_widths = [segment * width / natural_width for segment in segment_widths]
         content_width = max(width, sum(segment_widths))
         self.timeline_content_width = content_width
         self.timeline_segment_widths = segment_widths
@@ -1743,10 +1757,10 @@ class FocusApp:
             self.timeline_animation_after = None
         canvas.delete("all")
         self.timer_width = width
-        canvas.create_line(4, 153, width - 4, 153, fill="#2c2f3f", width=4, capstyle="round")
+        canvas.create_line(4, 117, width - 4, 117, fill="#2c2f3f", width=4, capstyle="round")
         self.timer_items = {
-            "clock": canvas.create_text(width / 2, 69, fill=TEXT,
-                                        font=("Segoe UI Light", -min(116, max(72, int(width / 5.5))))),
+            "clock": canvas.create_text(width / 2, 52, fill=TEXT,
+                                        font=("Segoe UI Light", -min(100, max(72, int(width / 5.5))))),
         }
         self.gradient_items = [
             canvas.create_rectangle(0, 0, 0, 0, outline="", tags=("gradient",), state="hidden")
@@ -2636,7 +2650,7 @@ class FocusApp:
             else "Theo dõi app đang tắt · bấm để bật")
         focus_button_bg = SELECTED if self.app_focus_mode else CARD2 if self.tracking else CARD
         self.app_focus_button.config(
-            text="",
+            text="Theo app",
             image=icon_image(self.root, "target", TEXT if self.app_focus_mode else MUTED, 16),
             bg=focus_button_bg,
             activebackground=HOVER,
