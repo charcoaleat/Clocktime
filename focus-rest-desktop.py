@@ -1062,10 +1062,9 @@ class FocusApp:
         tk.Frame(dashboard, bg=STROKE, height=1).pack(fill="x", pady=(0, 7))
         app_head = tk.Frame(dashboard, bg=BG)
         app_head.pack(fill="x")
-        self.apps_expanded = True
-        self.apps_disclosure = self._button(app_head, "Ứng dụng", self._toggle_apps_panel, quiet=True)
-        self.apps_disclosure.config(padx=14, pady=9, radius=10, fg=MUTED)
-        self.apps_disclosure.pack(side="left")
+        self.apps_heading = tk.Label(app_head, text="Ứng dụng", bg=BG, fg=MUTED,
+                                     font=("Segoe UI", 10), padx=14, pady=9)
+        self.apps_heading.pack(side="left")
         self.target_button = self._button(app_head, "", self._select_target_app, icon="plus", quiet=True)
         self.target_button.tooltip_text = "Thêm ứng dụng theo dõi"
         self.target_button.pack(side="left", padx=(6, 0))
@@ -1124,7 +1123,7 @@ class FocusApp:
         self._tick_clock()
 
     def _compact_preset_text(self):
-        return self._preset_display_text(self.preset.get()).split(" · ", 1)[-1] + "  ⌄"
+        return self._preset_display_text(self.preset.get()).split(" · ", 1)[-1]
 
     def _set_view(self, name):
         self._hide_tooltip()
@@ -1140,19 +1139,9 @@ class FocusApp:
         else:
             self.root.after_idle(lambda: self._draw_timer_bar(force=True))
 
-    def _toggle_apps_panel(self):
-        self.apps_expanded = not self.apps_expanded
-        if self.apps_expanded:
-            self.tracked_apps_frame.pack(fill="x", pady=(5, 0))
-        else:
-            self.tracked_apps_frame.pack_forget()
-        self._update_apps_disclosure()
-
-    def _update_apps_disclosure(self):
-        self.apps_disclosure.config(text=f"Ứng dụng · {len(self.tracked_apps)}",
-                                    fg=GREEN if self.recording_app else MUTED)
-        self.apps_disclosure.tooltip_text = (
-            "Thu gọn danh sách ứng dụng" if self.apps_expanded else "Mở danh sách ứng dụng")
+    def _update_apps_heading(self):
+        self.apps_heading.config(text=f"Ứng dụng · {len(self.tracked_apps)}",
+                                 fg=GREEN if self.recording_app else MUTED)
 
     def _stat_tile(self, parent, caption, column):
         tile = tk.Frame(parent, bg=BG, padx=18, pady=10)
@@ -2085,9 +2074,6 @@ class FocusApp:
         preset_label = tk.Label(preset_control, textvariable=preset_display_var, bg=CARD2,
                                 fg=TEXT, anchor="w", font=("Segoe UI", 10), cursor="hand2")
         preset_label.pack(side="left", fill="x", expand=True)
-        preset_arrow = tk.Label(preset_control, text="⌄", bg=CARD2, fg=MUTED,
-                                font=("Segoe UI", 12), cursor="hand2")
-        preset_arrow.pack(side="right")
         fields = tk.Frame(body, bg=BG)
         fields.pack(fill="x")
         entries = []
@@ -2118,7 +2104,7 @@ class FocusApp:
                 preset_control, preset_var.get(), fill_preset,
                 labels=self._preset_display_labels())
 
-        for widget in (preset_control, preset_label, preset_arrow):
+        for widget in (preset_control, preset_label):
             widget.bind("<Button-1>", show_preset_menu)
         footer = tk.Frame(body, bg=BG)
         footer.pack(fill="x", pady=(20, 0))
@@ -2564,8 +2550,6 @@ class FocusApp:
         self.tracked_apps.append(candidate)
         self._save_tracked_apps()
         self.last_sample = time.monotonic()
-        if not self.apps_expanded:
-            self._toggle_apps_panel()
         self._refresh_dashboard()
         return True
 
@@ -2665,7 +2649,7 @@ class FocusApp:
                                 (today,)).fetchone()[0]
         self.focus_total.config(text=self._format_time(focus))
         self.active_total.config(text=self._format_time(self.active_seconds) if self.tracked_apps else "—")
-        self._update_apps_disclosure()
+        self._update_apps_heading()
         self.tracker_button.config(
             text="Theo dõi",
             image=icon_image(self.root, "eye", TEXT if self.tracking else MUTED, 16),

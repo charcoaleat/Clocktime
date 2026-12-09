@@ -18,8 +18,8 @@ This file is a short orientation guide for future edits. Read it before opening 
 - Plan persistence and block activation: `_load_plan`, `_save_plan`, `_activate_plan_block` (around lines 180–230).
 - Main layout: `_build`, with a fixed title bar, compact view switcher, and a
   vertically scrollable page. The focus view is intentionally sparse: the
-  clock, one primary action, timeline, and a collapsible app-tracking row
-  (expanded by default). The
+  clock, one primary action, timeline, and an always-visible app list.
+  Its heading is a static label, not a disclosure button. The
   activity view owns stats and the heatmap. The timeline consumes its wheel
   events before the page scroll handler runs.
   The compact toolbar combines navigation/preset/settings. Playback controls
@@ -33,6 +33,7 @@ This file is a short orientation guide for future edits. Read it before opening 
   it exposes the small Button API used by state updates, supports keyboard
   invocation, and cleans up animation callbacks and variable traces on destroy.
   Use `_compact_preset_text` on the main view; full labels stay in the dropdown.
+  Preset selectors intentionally omit decorative caret/arrow glyphs.
   Break sounds are local bundled WAVs, played asynchronously through
   `winsound.SND_FILENAME`. Keep the visible sound label free of a faux caret;
   the button itself opens the themed popup. Legacy setting names migrate via
