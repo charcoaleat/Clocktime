@@ -60,11 +60,13 @@ TIMER_PRESETS = {
     "Tùy chỉnh": None,
 }
 BREAK_SOUNDS = {
-    "gentle": ("Nhẹ", "SystemAsterisk"),
-    "notice": ("Thông báo", "SystemNotification"),
-    "chime": ("Chuông", "SystemExclamation"),
-    "question": ("Trong", "SystemQuestion"),
-    "alert": ("Rõ", "SystemHand"),
+    "gentle": ("Gió chuông", "wind-chime.wav"),
+    "crystal": ("Pha lê", "crystal-glass.wav"),
+    "soft-tick": ("Nhịp êm", "tic-toc.wav"),
+}
+LEGACY_BREAK_SOUND_NAMES = {
+    "notice": "crystal", "chime": "crystal",
+    "question": "soft-tick", "alert": "gentle",
 }
 
 
@@ -102,6 +104,11 @@ def acquire_single_instance():
 def icon_directory():
     root = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
     return root / "icons" if getattr(sys, "frozen", False) else root / "assets" / "icons" / "png"
+
+
+def sound_directory():
+    root = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+    return root / "sounds" if getattr(sys, "frozen", False) else root / "assets" / "sounds"
 
 
 def icon_image(master, name: str, color: str = TEXT, size: int = 18):
@@ -704,18 +711,23 @@ class FocusApp:
             "break_overlay_opacity", 80, 20, 100)
         legacy_sound_enabled = self._read_string_setting("break_sound_enabled", "1")
         legacy_sound_name = self._read_string_setting("break_sound_name", "gentle")
+        legacy_sound_name = LEGACY_BREAK_SOUND_NAMES.get(legacy_sound_name, legacy_sound_name)
         self.break_start_sound_enabled = self._read_string_setting(
             "break_start_sound_enabled", legacy_sound_enabled) == "1"
         self.break_start_sound_name = self._read_string_setting(
             "break_start_sound_name", legacy_sound_name)
+        self.break_start_sound_name = LEGACY_BREAK_SOUND_NAMES.get(
+            self.break_start_sound_name, self.break_start_sound_name)
         if self.break_start_sound_name not in BREAK_SOUNDS:
             self.break_start_sound_name = "gentle"
         self.break_end_sound_enabled = self._read_string_setting(
             "break_end_sound_enabled", "1") == "1"
         self.break_end_sound_name = self._read_string_setting(
-            "break_end_sound_name", "chime")
+            "break_end_sound_name", "crystal")
+        self.break_end_sound_name = LEGACY_BREAK_SOUND_NAMES.get(
+            self.break_end_sound_name, self.break_end_sound_name)
         if self.break_end_sound_name not in BREAK_SOUNDS:
-            self.break_end_sound_name = "chime"
+            self.break_end_sound_name = "crystal"
         self.break_overlay_size = self._read_string_setting(
             "break_overlay_size", "large")
         if self.break_overlay_size not in ("compact", "large", "fullscreen"):
@@ -981,7 +993,7 @@ class FocusApp:
         self.phase_caption.pack(pady=(3, 0))
         timer_face = tk.Frame(timer, bg=BG)
         timer_face.pack(fill="x", padx=16)
-        self.timer_canvas = tk.Canvas(timer_face, bg=BG, height=122, width=1, highlightthickness=0)
+        self.timer_canvas = tk.Canvas(timer_face, bg=BG, height=134, width=1, highlightthickness=0)
         self.timer_canvas.pack(fill="x")
         self.timer_canvas.bind("<Configure>", lambda _e: self._draw_timer_bar())
         self.timer_canvas.bind("<Enter>", lambda _e: self._set_timer_bar_hovered(True))
@@ -1051,8 +1063,8 @@ class FocusApp:
         app_head = tk.Frame(dashboard, bg=BG)
         app_head.pack(fill="x")
         self.apps_expanded = True
-        self.apps_disclosure = self._button(app_head, "Ứng dụng  ⌃", self._toggle_apps_panel, quiet=True)
-        self.apps_disclosure.config(padx=0, fg=MUTED)
+        self.apps_disclosure = self._button(app_head, "Ứng dụng", self._toggle_apps_panel, quiet=True)
+        self.apps_disclosure.config(padx=14, pady=9, radius=10, fg=MUTED)
         self.apps_disclosure.pack(side="left")
         self.target_button = self._button(app_head, "", self._select_target_app, icon="plus", quiet=True)
         self.target_button.tooltip_text = "Thêm ứng dụng theo dõi"
@@ -1134,7 +1146,13 @@ class FocusApp:
             self.tracked_apps_frame.pack(fill="x", pady=(5, 0))
         else:
             self.tracked_apps_frame.pack_forget()
-        self.apps_disclosure.config(text=f"Ứng dụng · {len(self.tracked_apps)}  {'⌃' if self.apps_expanded else '⌄'}")
+        self._update_apps_disclosure()
+
+    def _update_apps_disclosure(self):
+        self.apps_disclosure.config(text=f"Ứng dụng · {len(self.tracked_apps)}",
+                                    fg=GREEN if self.recording_app else MUTED)
+        self.apps_disclosure.tooltip_text = (
+            "Thu gọn danh sách ứng dụng" if self.apps_expanded else "Mở danh sách ứng dụng")
 
     def _stat_tile(self, parent, caption, column):
         tile = tk.Frame(parent, bg=BG, padx=18, pady=10)
@@ -1640,34 +1658,37 @@ class FocusApp:
         if not self.timer_running or not self.gradient_items or not self.timer_canvas.winfo_viewable():
             return
         self._position_gradient_band()
-        self.timeline_animation_after = self.root.after(40, self._animate_gradient_band)
+        self.timeline_animation_after = self.root.after(33, self._animate_gradient_band)
 
     def _position_gradient_band(self):
         if not self.gradient_items or "clock" not in self.timer_items:
             return
         canvas = self.timer_canvas
-        start, top, bottom = 2, 115, 119
         width = max(1, canvas.winfo_width() - 4)
         # The large bar is local to the active block.  Its denominator comes
         # from that block alone; the full plan length is used only by the
         # lower timeline and its end-time summary.
         cycle_progress = self._current_cycle_progress()
-        filled_width = int(width * cycle_progress)
-        base_rgb = (106, 94, 222) if self.phase == "focus" else (42, 137, 122)
-        track_rgb = (44, 47, 63)
+        filled_width = width * cycle_progress
+        base_rgb = (137, 117, 238) if self.phase == "focus" else (60, 170, 147)
+        elapsed = time.monotonic() - (self.gradient_started_at or time.monotonic())
+        # The subtle track breath remains visible even at the very beginning,
+        # without extending the true elapsed-time fill or adding a false head.
+        breath = (1 + math.sin(elapsed * math.tau / 3.2)) / 2 if self.timer_running else 0
+        track_rgb = tuple(round(a + b * breath) for a, b in zip((44, 47, 63), (5, 4, 9)))
         fade_width = min(36.0, filled_width * 0.18)
-        if not filled_width:
-            canvas.itemconfigure("gradient", state="hidden")
-            return
-        peak_rgb = (194, 188, 255) if self.phase == "focus" else (155, 241, 219)
+        peak_rgb = (223, 212, 255) if self.phase == "focus" else (185, 255, 231)
         lead = max(18.0, width * 0.20)
         tail = max(56.0, width * 0.60)
-        elapsed = time.monotonic() - (self.gradient_started_at or time.monotonic())
         # Anchor the loop to the track. Elapsed phase time only changes the mask.
         period = width + tail + lead
-        head = -lead + (elapsed % 3.8) / 3.8 * period
-        slice_width = filled_width / len(self.gradient_items)
-        for index, item in enumerate(self.gradient_items):
+        head = -lead + (elapsed % 3.2) / 3.2 * period
+        scale = 2
+        strip = Image.new("RGB", (width * scale, 12 * scale), track_rgb)
+        painter = ImageDraw.Draw(strip)
+        slices = min(width * scale, 160)
+        slice_width = filled_width / slices
+        for index in range(slices if filled_width else 0):
             x1 = index * slice_width
             x2 = min(filled_width, x1 + slice_width)
             center = (x1 + x2) / 2
@@ -1678,11 +1699,20 @@ class FocusApp:
                 weight = envelope * envelope * (3 - 2 * envelope)
             edge = min(1.0, max(0.0, (filled_width - center) / fade_width))
             edge *= edge * (3 - 2 * edge)
-            color = "#" + "".join(
-                f"{round(track + (base + (peak - base) * weight - track) * edge):02x}"
+            color = tuple(
+                round(track + (base + (peak - base) * weight - track) * edge)
                 for base, peak, track in zip(base_rgb, peak_rgb, track_rgb))
-            canvas.coords(item, start + x1, top, start + x2 + 0.25, bottom)
-            canvas.itemconfigure(item, fill=color, state="normal")
+            painter.rectangle((round(x1 * scale), 0, max(round(x1 * scale), round(x2 * scale) - 1),
+                               12 * scale), fill=color)
+        # The same cached rounded mask clips both the base and the moving band.
+        rounded = Image.new("RGB", strip.size, BG)
+        rounded.paste(strip, (0, 0), self.timer_strip_mask)
+        frame = rounded.resize((width, 12), Image.Resampling.LANCZOS)
+        if self.timer_strip_image is None:
+            self.timer_strip_image = ImageTk.PhotoImage(frame, master=canvas)
+            canvas.itemconfigure(self.gradient_items[0], image=self.timer_strip_image)
+        else:
+            self.timer_strip_image.paste(frame)
 
     def _pulse_phase_change(self):
         self.phase_pulse = 0.0
@@ -1757,14 +1787,15 @@ class FocusApp:
             self.timeline_animation_after = None
         canvas.delete("all")
         self.timer_width = width
-        canvas.create_line(4, 117, width - 4, 117, fill="#2c2f3f", width=4, capstyle="round")
         self.timer_items = {
             "clock": canvas.create_text(width / 2, 52, fill=TEXT,
                                         font=("Segoe UI Light", -min(100, max(72, int(width / 5.5))))),
         }
-        self.gradient_items = [
-            canvas.create_rectangle(0, 0, 0, 0, outline="", tags=("gradient",), state="hidden")
-            for _ in range(80)]
+        self.timer_strip_image = None
+        self.timer_strip_mask = Image.new("L", ((width - 4) * 2, 24), 0)
+        ImageDraw.Draw(self.timer_strip_mask).rounded_rectangle(
+            (0, 0, (width - 4) * 2 - 1, 23), radius=12, fill=255)
+        self.gradient_items = [canvas.create_image(2, 115, anchor="nw", tags=("gradient",))]
         canvas.tag_raise(self.timer_items["clock"])
         self._update_timer_face(self._current_phase_progress())
 
@@ -1786,7 +1817,7 @@ class FocusApp:
         if not self.timeline_animation_after and self.timer_canvas.winfo_viewable():
             self._position_gradient_band()
             if self.timer_running and self.gradient_items:
-                self.timeline_animation_after = self.root.after(40, self._animate_gradient_band)
+                self.timeline_animation_after = self.root.after(33, self._animate_gradient_band)
         return remaining
 
     def _update_timeline_values(self):
@@ -1925,8 +1956,7 @@ class FocusApp:
         def build_sound_card(title, description, enabled_default, sound_default, stage):
             enabled_var = tk.BooleanVar(value=enabled_default)
             sound_var = tk.StringVar(value=sound_default)
-            display_var = tk.StringVar(
-                value=f"{sound_labels.get(sound_default, 'Nhẹ')}    ⌄")
+            display_var = tk.StringVar(value=sound_labels.get(sound_default, "Gió chuông"))
             card = tk.Frame(
                 body, bg=CARD, padx=16, pady=13,
                 highlightthickness=1, highlightbackground=STROKE)
@@ -1964,7 +1994,7 @@ class FocusApp:
 
             def choose_sound(value):
                 sound_var.set(value)
-                display_var.set(f"{sound_labels.get(value, value)}    ⌄")
+                display_var.set(sound_labels.get(value, value))
 
             select = SoftButton(
                 controls, textvariable=display_var, anchor="w",
@@ -2406,16 +2436,15 @@ class FocusApp:
             return
         selected = self.break_end_sound_name if is_end else self.break_start_sound_name
         sound_name = sound_name if sound_name in BREAK_SOUNDS else selected
-        alias = BREAK_SOUNDS.get(sound_name, BREAK_SOUNDS["gentle"])[1]
         try:
             import winsound
+            filename = BREAK_SOUNDS.get(sound_name, BREAK_SOUNDS["gentle"])[1]
             winsound.PlaySound(
-                alias, winsound.SND_ALIAS | winsound.SND_ASYNC)
-        except Exception:
-            try:
-                self.root.bell()
-            except tk.TclError:
-                pass
+                str(sound_directory() / filename),
+                winsound.SND_FILENAME | winsound.SND_ASYNC)
+        except (OSError, RuntimeError, ImportError):
+            # Missing or unsupported audio must not fall back to a system beep.
+            return
 
     def _show_break_overlay(self):
         if self.phase not in ("short", "long", "eye"):
@@ -2636,9 +2665,7 @@ class FocusApp:
                                 (today,)).fetchone()[0]
         self.focus_total.config(text=self._format_time(focus))
         self.active_total.config(text=self._format_time(self.active_seconds) if self.tracked_apps else "—")
-        self.apps_disclosure.config(
-            text=f"Ứng dụng · {len(self.tracked_apps)}  {'⌃' if self.apps_expanded else '⌄'}",
-            fg=GREEN if self.recording_app else MUTED)
+        self._update_apps_disclosure()
         self.tracker_button.config(
             text="Theo dõi",
             image=icon_image(self.root, "eye", TEXT if self.tracking else MUTED, 16),

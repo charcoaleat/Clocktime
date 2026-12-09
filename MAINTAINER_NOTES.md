@@ -6,6 +6,8 @@ This file is a short orientation guide for future edits. Read it before opening 
 
 - `focus-rest-desktop.py` is the complete Windows/Tkinter application. It is intentionally a single file so the standalone build stays simple.
 - `assets/icons/png/` contains the bundled icon images. The executable expects them under the runtime `icons/` directory.
+- `assets/sounds/` contains bundled break WAVs and `SOUND_CREDITS.md`;
+  the executable expects them under the runtime `sounds/` directory.
 - `%APPDATA%\FocusNghiMat\focus.db` is the user's local SQLite database; do not commit it.
 - Build outputs belong in `outputs/` locally and are not source dependencies.
 
@@ -31,6 +33,10 @@ This file is a short orientation guide for future edits. Read it before opening 
   it exposes the small Button API used by state updates, supports keyboard
   invocation, and cleans up animation callbacks and variable traces on destroy.
   Use `_compact_preset_text` on the main view; full labels stay in the dropdown.
+  Break sounds are local bundled WAVs, played asynchronously through
+  `winsound.SND_FILENAME`. Keep the visible sound label free of a faux caret;
+  the button itself opens the themed popup. Legacy setting names migrate via
+  `LEGACY_BREAK_SOUND_NAMES`.
   References for the
   preview are [Untitled UI](https://www.untitledui.com/react/components/buttons)
   for action hierarchy, [Tailwind UI](https://tailwindcss.com/blog/tailwind-ui-now-with-react-and-vue-support)
@@ -85,7 +91,8 @@ pyinstaller --clean --noconfirm --onefile --noconsole `
   --name FocusNghiMat `
   --distpath outputs `
   --icon "assets/icons/png/clocktime-app.png" `
-  --add-data "assets/icons/png;icons" focus-rest-desktop.py
+  --add-data "assets/icons/png;icons" `
+  --add-data "assets/sounds;sounds" focus-rest-desktop.py
 ```
 
 Use a descriptive output name for iteration (for example `FocusNghiMat-CurrentCycle.exe`). Do not commit `build/`, `dist/`, `*.spec`, `__pycache__/`, or local databases.
