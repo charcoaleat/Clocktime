@@ -2441,7 +2441,7 @@ class FocusApp:
             filename = BREAK_SOUNDS.get(sound_name, BREAK_SOUNDS["gentle"])[1]
             winsound.PlaySound(
                 str(sound_directory() / filename),
-                winsound.SND_FILENAME | winsound.SND_ASYNC)
+                winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
         except (OSError, RuntimeError, ImportError):
             # Missing or unsupported audio must not fall back to a system beep.
             return
