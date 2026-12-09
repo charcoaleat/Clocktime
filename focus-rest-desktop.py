@@ -25,14 +25,20 @@ INSTANCE_MUTEX_NAME = "Local\\charcoaleat.Clocktime.SingleInstance"
 INSTANCE_EVENT_NAME = "Local\\charcoaleat.Clocktime.ShowExisting"
 DB_DIR = Path(os.environ.get("APPDATA", Path.home())) / "FocusNghiMat"
 DB_PATH = DB_DIR / "focus.db"
-BG = "#111117"
-CARD = "#191a22"
-CARD2 = "#24252f"
-TEXT = "#f0f1f7"
-MUTED = "#9698a8"
-GREEN = "#6976f5"
-GREEN_LEVELS = ("#292a35", "#353c73", "#4654b4", "#5867dd", "#8390ff")
-STROKE = "#30313d"
+BG = "#101117"
+CARD = "#181a23"
+CARD2 = "#222531"
+TEXT = "#f4f4f9"
+MUTED = "#a6aabd"
+GREEN = "#8c89ff"
+GREEN_LEVELS = ("#222732", "#254338", "#2d5c46", "#397b58", "#62ac7b")
+STROKE = "#2d3040"
+HOVER = "#303445"
+PRIMARY = "#5b51c3"
+PRIMARY_HOVER = "#655bd0"
+SELECTED = "#333458"
+PHASE_LABELS = {"focus": "Tập trung", "short": "Nghỉ ngắn",
+                "long": "Nghỉ dài", "eye": "Nghỉ mắt"}
 ICON_NAMES = {
     "clock": "clock", "play": "play", "pause": "pause", "rotate": "rotate",
     "skip": "skip", "eye": "eye", "target": "target", "chart": "chart",
@@ -234,7 +240,7 @@ class FocusApp:
     def _cycle_finish_time(self) -> str:
         seconds = max(0, self.phase_seconds * (1 - self._current_phase_progress()))
         if self.phase == "eye" and self.eye_resume_state:
-            seconds += self.eye_resume_state[2]
+            seconds += self.eye_resume_state[3]
         if self.timeline_step < len(self.plan_blocks) - 1:
             seconds += sum(self._step_duration(i)
                            for i in range(self.timeline_step + 1, len(self.plan_blocks)))
@@ -289,13 +295,6 @@ class FocusApp:
             self.timeline_tick_started_at = None
         self._render_timer(force_redraw=True)
 
-    def _plan_finish_timestamp(self):
-        remaining = max(0, self.phase_seconds * (1 - self._current_phase_progress()))
-        if self.phase == "eye" and self.eye_resume_state:
-            remaining += self.eye_resume_state[2]
-        remaining += sum(block["seconds"] for block in self.plan_blocks[self.timeline_step + 1:])
-        return time.time() + remaining
-
     def _save_setting(self, key: str, value: str):
         self.db.execute(
             "INSERT INTO settings(key,value) VALUES(?,?) "
@@ -335,7 +334,7 @@ class FocusApp:
         dialog.resizable(False, False)
         dialog.transient(parent)
         shell = tk.Frame(dialog, bg=BG, highlightthickness=1,
-                         highlightbackground=GREEN)
+                         highlightbackground=STROKE)
         shell.pack(fill="both", expand=True)
         header = tk.Frame(shell, bg=BG, height=36)
         header.pack(fill="x")
@@ -463,8 +462,11 @@ class FocusApp:
                                       file=str(icon_directory() / "clocktime-app.png"))
         self.root.iconphoto(True, self.app_icon)
         self.root.overrideredirect(True)
-        self.root.geometry("1180x886+100+80")
-        self.root.minsize(960, 826)
+        x, y, work_width, work_height = self._window_work_area()
+        width, height = min(1120, work_width), min(790, work_height)
+        self.root.geometry(f"{width}x{height}+{x + (work_width - width) // 2}"
+                           f"+{y + (work_height - height) // 2}")
+        self.root.minsize(min(900, work_width), min(600, work_height))
         self.root.configure(bg=BG)
         self.window_maximized = False
         self.restore_geometry = None
@@ -573,7 +575,6 @@ class FocusApp:
         self.hovered_phase = None
         self.timer_bar_hovered = False
         self.gradient_items = []
-        self.edge_fade_items = []
         self.gradient_started_at = None
         self.phase_tooltip = None
         self.remaining = self.phase_seconds
@@ -625,26 +626,31 @@ class FocusApp:
         style.theme_use("clam")
         style.configure("TCombobox", fieldbackground=CARD2, background=CARD2,
                         foreground=TEXT, arrowcolor=GREEN)
-        style.map("TCombobox", fieldbackground=[("readonly", "#30313d")],
-                  foreground=[("readonly", TEXT)], selectbackground=[("readonly", "#30313d")],
+        style.map("TCombobox", fieldbackground=[("readonly", CARD2)],
+                  foreground=[("readonly", TEXT)], selectbackground=[("readonly", SELECTED)],
                   selectforeground=[("readonly", TEXT)])
         style.configure("TProgressbar", troughcolor=CARD2, background=GREEN,
                         bordercolor=CARD2, lightcolor=GREEN, darkcolor=GREEN)
         style.configure("TCombobox", padding=7, arrowsize=14)
+        style.configure("Clocktime.Vertical.TScrollbar", background=STROKE,
+                        troughcolor=BG, bordercolor=BG, darkcolor=STROKE,
+                        lightcolor=STROKE, arrowcolor=MUTED, arrowsize=11)
+        style.map("Clocktime.Vertical.TScrollbar", background=[("active", HOVER)])
 
-    def _button(self, parent, text, command, primary=False, icon=None):
-        bg = GREEN if primary else CARD2
-        fg = "#ffffff" if primary else TEXT
+    def _button(self, parent, text, command, primary=False, icon=None, quiet=False):
+        bg = PRIMARY if primary else parent.cget("bg") if quiet else CARD2
+        fg = TEXT
         options = {}
         if icon:
-            options = {"image": icon_image(parent, icon, TEXT, 16), "compound": "left"}
+            options = {"image": icon_image(parent, icon, fg, 16), "compound": "left"}
         button = tk.Button(parent, text=text, command=command, relief="flat",
-                           bd=0, padx=14, pady=8, cursor="hand2", bg=bg, fg=fg,
-                           activebackground="#7f8aff" if primary else "#30313d",
+                           bd=0, padx=11, pady=7, cursor="hand2", bg=bg, fg=fg,
+                           activebackground=PRIMARY_HOVER if primary else HOVER,
                            activeforeground=fg, highlightthickness=1,
                            highlightbackground=bg, highlightcolor=GREEN,
-                           font=("Segoe UI", 10, "bold"), **options)
-        if icon:
+                           font=("Segoe UI", 9, "bold"), **options)
+        button.bind("<Return>", lambda _event: button.invoke())
+        if icon or not text:
             button.icon_name = icon
             button.tooltip_text = {
                 "rotate": "Đặt lại đồng hồ",
@@ -659,9 +665,12 @@ class FocusApp:
                 "download": "Xuất CSV",
                 "trash": "Xóa lịch sử",
             }.get(icon, text or icon)
-            button.bind("<Enter>", lambda _event, item=button: self._schedule_tooltip(item))
-            button.bind("<Leave>", lambda _event: self._hide_tooltip())
+        self._bind_tooltip(button)
         return button
+
+    def _bind_tooltip(self, widget):
+        widget.bind("<Enter>", lambda _event: self._schedule_tooltip(widget))
+        widget.bind("<Leave>", lambda _event: self._hide_tooltip())
 
     def _schedule_tooltip(self, widget):
         self._hide_tooltip()
@@ -669,11 +678,11 @@ class FocusApp:
 
     def _show_tooltip(self, widget):
         self.tooltip_after = None
-        if not widget.winfo_exists():
+        if not widget.winfo_exists() or not getattr(widget, "tooltip_text", ""):
             return
         tip = tk.Toplevel(self.root)
         tip.overrideredirect(True)
-        tip.configure(bg=GREEN)
+        tip.configure(bg=STROKE)
         tk.Label(tip, text=widget.tooltip_text, bg=CARD2, fg=TEXT,
                  font=("Segoe UI", 9), padx=8, pady=4).pack(padx=1, pady=1)
         tip.geometry(f"+{widget.winfo_rootx()}+{widget.winfo_rooty() + widget.winfo_height() + 5}")
@@ -702,15 +711,21 @@ class FocusApp:
         return row
 
     def _build(self):
-        titlebar = tk.Frame(self.root, bg=BG, height=36)
+        titlebar = tk.Frame(self.root, bg=BG, height=46)
         titlebar.pack(fill="x")
         titlebar.pack_propagate(False)
         title = tk.Frame(titlebar, bg=BG, cursor="fleur")
         title.pack(side="left", fill="both", expand=True)
-        tk.Label(title, image=icon_image(self.root, "clock", GREEN, 17),
-                 bg=BG).pack(side="left", padx=(14, 8))
-        tk.Label(title, text="Clocktime", bg=BG, fg=MUTED,
-                 font=("Segoe UI", 9, "bold"), cursor="fleur").pack(side="left")
+        tk.Label(title, image=icon_image(self.root, "clock", GREEN, 19),
+                 bg=BG).pack(side="left", padx=(23, 8))
+        tk.Label(title, text="Clocktime", bg=BG, fg=TEXT,
+                 font=("Segoe UI", 11, "bold"), cursor="fleur").pack(side="left")
+        self.date_label = tk.Label(title, text=self._date_label(), bg=BG, fg=MUTED,
+                                   font=("Segoe UI", 9), cursor="fleur")
+        self.date_label.pack(side="left", padx=(20, 9))
+        self.clock_label = tk.Label(title, bg=BG, fg=TEXT, font=("Consolas", 11, "bold"),
+                                    cursor="fleur")
+        self.clock_label.pack(side="left")
         for widget in (titlebar, title, *title.winfo_children()):
             widget.bind("<ButtonPress-1>", self._begin_window_drag)
             widget.bind("<B1-Motion>", self._drag_window)
@@ -734,23 +749,59 @@ class FocusApp:
                   **close_button_style).pack(side="left", fill="y")
         tk.Frame(self.root, bg=STROKE, height=1).pack(fill="x")
 
-        outer = tk.Frame(self.root, bg=BG, padx=32, pady=24)
-        outer.pack(fill="both", expand=True)
+        viewport = tk.Frame(self.root, bg=BG)
+        viewport.pack(fill="both", expand=True)
+        page_scroll = ttk.Scrollbar(viewport, orient="vertical",
+                                    style="Clocktime.Vertical.TScrollbar")
+        page_canvas = tk.Canvas(viewport, bg=BG, highlightthickness=0,
+                                yscrollincrement=28, yscrollcommand=page_scroll.set)
+        page_canvas.pack(side="left", fill="both", expand=True)
+        page_scroll.config(command=page_canvas.yview)
+        outer = tk.Frame(page_canvas, bg=BG, padx=22, pady=18)
         self.page = outer
+        page_window = page_canvas.create_window(0, 0, anchor="nw", window=outer)
+
+        def resize_page(_event):
+            page_canvas.config(scrollregion=page_canvas.bbox(page_window))
+            if outer.winfo_reqheight() > page_canvas.winfo_height():
+                if not page_scroll.winfo_manager():
+                    page_scroll.pack(side="right", fill="y")
+            elif page_scroll.winfo_manager():
+                page_scroll.pack_forget()
+
+        def scroll_page(event):
+            if str(event.widget).startswith(str(page_canvas)) and page_scroll.winfo_manager():
+                direction = -1 if event.delta > 0 else 1
+                page_canvas.yview_scroll(direction * max(1, abs(event.delta) // 120), "units")
+                return "break"
+
+        def reveal_keyboard_focus(event):
+            if not str(event.widget).startswith(f"{outer}."):
+                return
+            if not page_scroll.winfo_manager():
+                return
+            top = event.widget.winfo_rooty() - outer.winfo_rooty()
+            bottom = top + event.widget.winfo_height()
+            visible_top = page_canvas.canvasy(0)
+            visible_height = page_canvas.winfo_height()
+            if top < visible_top or bottom > visible_top + visible_height:
+                page_canvas.yview_moveto(max(0, top - 12) / outer.winfo_height())
+
+        outer.bind("<Configure>", resize_page)
+        page_canvas.bind("<Configure>", lambda event: (
+            page_canvas.itemconfigure(page_window, width=event.width), resize_page(event)))
+        self.root.bind("<MouseWheel>", scroll_page, add="+")
+        self.root.bind("<FocusIn>", reveal_keyboard_focus, add="+")
 
         main_row = tk.Frame(outer, bg=BG)
         main_row.pack(fill="x", pady=(0, 12))
-        main_row.columnconfigure(0, weight=7, uniform="dashboard")
-        main_row.columnconfigure(1, weight=4, uniform="dashboard")
+        main_row.columnconfigure(0, weight=3, uniform="dashboard")
+        main_row.columnconfigure(1, weight=2, uniform="dashboard")
 
-        timer = self._card(main_row, padx=22, pady=18)
+        timer = self._card(main_row, padx=20, pady=16)
         timer.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
         self.timeline_card = timer
-        self._heading(timer, "target", "Phiên làm việc")
-        setup_row = tk.Frame(timer, bg=CARD)
-        setup_row.pack(anchor="w", fill="x", pady=(12, 0))
-        tk.Label(setup_row, text="NHỊP", bg=CARD, fg=MUTED,
-                 font=("Segoe UI", 8, "bold")).pack(side="left", padx=(0, 10))
+        setup_row = self._heading(timer, "target", "Phiên làm việc")
         self.preset = tk.StringVar()
         if self.timer_preset not in TIMER_PRESETS:
             self.timer_preset = "Tùy chỉnh"
@@ -761,43 +812,72 @@ class FocusApp:
             f"{self._preset_display_text(self.preset.get())}   ▾"))
         self.preset_button = tk.Button(
             setup_row, textvariable=self.preset_display, command=self._show_preset_menu,
-            anchor="w", width=34, padx=12, pady=8,
-            bg=CARD2, fg=TEXT, activebackground="#30313d", activeforeground=TEXT,
+            anchor="w", padx=9, pady=6,
+            bg=CARD2, fg=TEXT, activebackground=HOVER, activeforeground=TEXT,
             relief="flat", bd=0, highlightthickness=1,
             highlightbackground=STROKE, highlightcolor=GREEN,
             cursor="hand2", font=("Segoe UI", 9, "bold"))
-        self.preset_button.pack(side="left", padx=(0, 8))
+        self.preset_button.bind("<Return>", lambda _event: self._show_preset_menu())
+        self.preset_button.tooltip_text = "Chọn nhịp tập trung, nghỉ ngắn và nghỉ dài"
+        self._bind_tooltip(self.preset_button)
         self.break_settings_button = self._button(
-            setup_row, "", self._open_break_settings, icon="eye")
-        self.break_settings_button.config(padx=10, pady=8, highlightbackground=STROKE)
+            setup_row, "", self._open_break_settings, icon="settings", quiet=True)
+        self.break_settings_button.config(padx=7, pady=6)
         self.break_settings_button.tooltip_text = "Cài đặt màn hình nghỉ"
-        self.break_settings_button.pack(side="left")
-        plan_tools = tk.Frame(setup_row, bg=CARD)
-        plan_tools.pack(side="right")
-        self.remove_cycle_button = self._button(plan_tools, "−", self._remove_plan_pair)
-        self.remove_cycle_button.config(padx=10, pady=7)
-        self.remove_cycle_button.tooltip_text = "Bỏ cặp tập trung + nghỉ cuối"
-        self.remove_cycle_button.pack(side="left", padx=(0, 5))
-        self.add_cycle_button = self._button(
-            plan_tools, "+", lambda: self._add_plan_blocks(("focus", "short")),
-            primary=True)
-        self.add_cycle_button.config(padx=11, pady=7)
-        self.add_cycle_button.tooltip_text = "Thêm một cặp tập trung + nghỉ"
-        self.add_cycle_button.pack(side="left")
-        timeline_wrap = tk.Frame(timer, bg=CARD)
-        timeline_wrap.pack(fill="x", pady=(9, 0))
-        self.timer_canvas = tk.Canvas(timeline_wrap, bg=CARD, height=59,
+        self.break_settings_button.pack(side="right")
+        self.preset_button.pack(side="right", padx=(8, 3))
+
+        timer_face = tk.Frame(timer, bg=BG, padx=16, pady=13,
+                              highlightthickness=1, highlightbackground=STROKE)
+        timer_face.pack(fill="x", pady=(13, 9))
+        self.phase_caption = tk.Label(timer_face, bg=BG, fg=GREEN,
+                                      font=("Segoe UI", 9, "bold"))
+        self.phase_caption.pack()
+        self.timer_canvas = tk.Canvas(timer_face, bg=BG, height=83, width=1,
                                       highlightthickness=0)
         self.timer_canvas.pack(fill="x")
         self.timer_canvas.bind("<Configure>", lambda _event: self._draw_timer_bar())
         self.timer_canvas.bind("<Enter>", lambda _event: self._set_timer_bar_hovered(True))
         self.timer_canvas.bind("<Leave>", lambda _event: self._set_timer_bar_hovered(False))
-        cycle_wrap = tk.Frame(timeline_wrap, bg=CARD)
-        cycle_wrap.pack(fill="x", pady=(4, 0))
-        self.cycle_label = tk.Label(cycle_wrap, text="CHU KỲ", bg=CARD, fg=MUTED,
-                                    anchor="w", font=("Segoe UI", 8, "bold"))
-        self.cycle_label.pack(fill="x", pady=(0, 2))
-        self.timeline_canvas = tk.Canvas(cycle_wrap, bg=CARD, height=40,
+        self.next_phase_label = tk.Label(timer_face, bg=BG, fg=MUTED, font=("Segoe UI", 9))
+        self.next_phase_label.pack(pady=(6, 0))
+
+        control_group = tk.Frame(timer, bg=CARD)
+        control_group.pack(fill="x", pady=(0, 12))
+        self.start_button = self._button(control_group, "Bắt đầu", self._toggle_timer, True, "play")
+        self.start_button.config(width=118, pady=8)
+        self.start_button.pack(side="left")
+        phase_tools = tk.Frame(control_group, bg=CARD2)
+        phase_tools.pack(side="left", padx=8)
+        self._button(phase_tools, "", self._reset_timer, icon="rotate", quiet=True).pack(side="left")
+        self._button(phase_tools, "", self._previous_phase, icon="back", quiet=True).pack(side="left")
+        self._button(phase_tools, "", self._skip_phase, icon="skip", quiet=True).pack(side="left")
+        self._button(control_group, "Nghỉ mắt", self._start_eye_break,
+                     icon="eye", quiet=True).pack(side="right")
+        self.eye_hint = tk.Label(timer, bg=CARD, fg=GREEN, anchor="w", font=("Segoe UI", 9))
+
+        cycle_wrap = tk.Frame(timer, bg=CARD)
+        cycle_wrap.pack(fill="x")
+        cycle_head = tk.Frame(cycle_wrap, bg=CARD)
+        cycle_head.pack(fill="x", pady=(0, 4))
+        self.cycle_label = tk.Label(cycle_head, text="Chu kỳ", bg=CARD, fg=TEXT,
+                                    anchor="w", font=("Segoe UI", 10, "bold"))
+        self.cycle_label.pack(side="left")
+        plan_tools = tk.Frame(cycle_head, bg=CARD2)
+        plan_tools.pack(side="right")
+        self.cycle_label.tooltip_text = "Lăn chuột để cuộn · Nhấp đúp để chuyển pha"
+        self._bind_tooltip(self.cycle_label)
+        self.remove_cycle_button = self._button(plan_tools, "−", self._remove_plan_pair, quiet=True)
+        self.remove_cycle_button.config(width=2, padx=6, pady=2)
+        self.remove_cycle_button.tooltip_text = "Bỏ cặp tập trung + nghỉ cuối"
+        self.remove_cycle_button.pack(side="left")
+        self.add_cycle_button = self._button(
+            plan_tools, "+", lambda: self._add_plan_blocks(("focus", "short")),
+            quiet=True)
+        self.add_cycle_button.config(width=2, padx=6, pady=2, fg=GREEN)
+        self.add_cycle_button.tooltip_text = "Thêm một cặp tập trung + nghỉ"
+        self.add_cycle_button.pack(side="left")
+        self.timeline_canvas = tk.Canvas(cycle_wrap, bg=CARD, height=44, width=1,
                                          highlightthickness=0, xscrollincrement=24)
         self.timeline_canvas.pack(fill="x")
         self.timeline_scrollbar = tk.Canvas(
@@ -808,61 +888,43 @@ class FocusApp:
         self.timeline_scrollbar.bind("<Button-1>", self._timeline_scrollbar_press)
         self.timeline_scrollbar.bind("<B1-Motion>", self._timeline_scrollbar_drag)
         self.timeline_scrollbar.bind("<ButtonRelease-1>", self._timeline_scrollbar_release)
-        self.timeline_canvas.bind("<MouseWheel>", self._timeline_mousewheel)
-        self.timeline_canvas.bind("<Button-4>", lambda _event: self._timeline_mousewheel_delta(-1))
-        self.timeline_canvas.bind("<Button-5>", lambda _event: self._timeline_mousewheel_delta(1))
+        for widget in (self.timeline_canvas, self.timeline_scrollbar):
+            widget.bind("<MouseWheel>", self._timeline_mousewheel)
+            widget.bind("<Button-4>", lambda _event: self._timeline_mousewheel_delta(-1))
+            widget.bind("<Button-5>", lambda _event: self._timeline_mousewheel_delta(1))
         self.timeline_canvas.bind("<Configure>", lambda _event: self._draw_timeline())
         summary_row = tk.Frame(timer, bg=CARD)
-        summary_row.pack(fill="x", pady=(2, 0))
+        summary_row.pack(fill="x", pady=(5, 0))
         self.finish_summary = tk.Label(summary_row, text="", bg=CARD, fg=MUTED,
                                        anchor="w", font=("Segoe UI", 9))
         self.finish_summary.pack(side="left")
         self.plan_summary = tk.Label(summary_row, text="", bg=CARD, fg=MUTED,
                                      anchor="e", font=("Segoe UI", 9))
         self.plan_summary.pack(side="right")
-        controls = tk.Frame(timer, bg=CARD)
-        controls.pack(fill="x", pady=(10, 0))
-        control_group = tk.Frame(controls, bg=CARD)
-        control_group.pack(anchor="center")
-        self.start_button = self._button(control_group, "Bắt đầu", self._toggle_timer, True, "play")
-        self.start_button.pack(side="left")
-        self._button(control_group, "", self._reset_timer, icon="rotate").pack(side="left", padx=(26, 18))
-        self._button(control_group, "", self._previous_phase, icon="back").pack(side="left", padx=(0, 14))
-        self._button(control_group, "", self._skip_phase, icon="skip").pack(side="left", padx=(0, 26))
-        self._button(control_group, "", self._start_eye_break, icon="eye").pack(side="left")
-        self.eye_hint = tk.Label(timer, bg=CARD, fg=GREEN, anchor="w", font=("Segoe UI", 9))
 
-        dashboard = self._card(main_row, padx=20, pady=18)
+        dashboard = self._card(main_row, padx=16, pady=16)
         dashboard.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
         self.tracking_card = dashboard
         usage_head = self._heading(dashboard, "chart", "Hôm nay")
-        self.target_button = self._button(usage_head, "", self._select_target_app, icon="plus")
+        self.target_button = self._button(usage_head, "Thêm app", self._select_target_app,
+                                          icon="plus", quiet=True)
         self.target_button.pack(side="right")
-        for button in (self.target_button,):
-            button.config(padx=7, pady=5, bg=CARD, activebackground=CARD2,
-                          highlightthickness=0)
+        self.target_button.config(padx=6, pady=6)
         stats = tk.Frame(dashboard, bg=CARD)
-        stats.pack(fill="x", pady=(14, 0))
-        focus_row = tk.Frame(stats, bg=CARD)
-        focus_row.pack(fill="x", pady=(0, 12))
-        tk.Label(focus_row, text="TẬP TRUNG HÔM NAY", bg=CARD, fg=MUTED,
-                 font=("Segoe UI", 8, "bold")).pack(side="left")
-        self.focus_total = tk.Label(focus_row, bg=CARD, fg=TEXT,
-                                    anchor="e", font=("Segoe UI", 10, "bold"))
-        self.focus_total.pack(side="right")
-        self.active_total = tk.Canvas(stats, bg=CARD, height=32, highlightthickness=0)
-        self.active_total.pack(fill="x")
-        self.active_total.bind("<Configure>", lambda _event: self._draw_daily_goal())
+        stats.pack(fill="x", pady=(13, 0))
+        stats.columnconfigure((0, 1), weight=1, uniform="stats")
+        self.focus_total = self._stat_tile(stats, "Tập trung", 0)
+        self.active_total = self._stat_tile(stats, "Dùng app đã chọn", 1)
         tracking_controls = tk.Frame(dashboard, bg=CARD)
         tracking_controls.pack(fill="x", pady=(12, 2))
         tracking_controls.columnconfigure(0, weight=1, uniform="tracking-actions")
         tracking_controls.columnconfigure(1, weight=1, uniform="tracking-actions")
         self.tracker_button = self._button(
             tracking_controls, "Theo dõi app", self._toggle_tracking,
-            icon="target")
+            icon="eye")
         self.tracker_button.config(
             padx=10, pady=9, anchor="center", bg=CARD2,
-            activebackground="#30313d", highlightthickness=1,
+            activebackground=HOVER, highlightthickness=1,
             highlightbackground=STROKE, font=("Segoe UI", 9, "bold"))
         self.tracker_button.grid(row=0, column=0, sticky="ew", padx=(0, 4))
         self.app_focus_button = self._button(
@@ -870,43 +932,36 @@ class FocusApp:
             icon="clock")
         self.app_focus_button.config(
             padx=9, pady=9, anchor="center", bg=CARD2,
-            activebackground="#30313d", highlightthickness=1,
+            activebackground=HOVER, highlightthickness=1,
             highlightbackground=STROKE, font=("Segoe UI", 9, "bold"))
         self.app_focus_button.grid(row=0, column=1, sticky="ew", padx=(4, 0))
         self.tracked_apps_frame = tk.Frame(dashboard, bg=CARD)
         self.tracked_apps_frame.pack(fill="x", pady=(8, 0))
 
-        heat = self._card(outer, padx=22, pady=16)
+        heat = self._card(outer, padx=20, pady=13)
         heat.pack(fill="x")
         self.heat_card = heat
         heat_head = self._heading(heat, "calendar", "Lịch hoạt động")
-        tk.Label(heat_head, text=self._date_label(), bg=CARD, fg=MUTED,
-                 font=("Segoe UI", 9)).pack(side="left", padx=(10, 0))
-        self.clock_label = tk.Label(heat_head, text="", bg=CARD, fg="#ffffff",
-                                    font=("Segoe UI", 11, "bold"))
-        self.clock_label.pack(side="left", padx=(10, 0))
-        self._tick_clock()
         self.heat_range = "1 tháng"
-        range_group = tk.Frame(heat_head, bg=CARD)
+        range_group = tk.Frame(heat_head, bg=BG, padx=2, pady=2)
         range_group.pack(side="right")
         self.range_buttons = {}
         for label in ("1 tuần", "1 tháng", "3 tháng"):
-            button = tk.Button(range_group, text=label,
-                               command=lambda value=label: self._set_heat_range(value),
-                               relief="flat", bd=0, padx=9, pady=5, cursor="hand2",
-                               font=("Segoe UI", 9, "bold"), highlightthickness=0)
-            button.pack(side="left", padx=2)
+            button = self._button(range_group, label,
+                                  lambda value=label: self._set_heat_range(value), quiet=True)
+            button.config(padx=9, pady=4)
+            button.pack(side="left")
             self.range_buttons[label] = button
-        self.heat_canvas = tk.Canvas(heat, bg=CARD, height=320, highlightthickness=0)
-        self.heat_canvas.pack(fill="x", pady=(10, 2))
+        self.heat_canvas = tk.Canvas(heat, bg=CARD, height=236, width=1, highlightthickness=0)
+        self.heat_canvas.pack(fill="x", pady=(6, 2))
         self.heat_canvas.bind("<Configure>", lambda _event: self._draw_heatmap())
         self.heat_canvas.bind("<Leave>", lambda _event: self.range_label.config(text=self.range_summary))
         actions = tk.Frame(heat, bg=CARD)
         actions.pack(fill="x")
         self.range_label = tk.Label(actions, bg=CARD, fg=MUTED, font=("Segoe UI", 9))
         self.range_label.pack(side="left", pady=6)
-        self._button(actions, "", self._export_csv, icon="download").pack(side="right")
-        self._button(actions, "", self._clear_data, icon="trash").pack(side="right", padx=7)
+        self._button(actions, "", self._export_csv, icon="download", quiet=True).pack(side="right")
+        self._button(actions, "", self._clear_data, icon="trash", quiet=True).pack(side="right")
         legend = tk.Frame(actions, bg=CARD)
         legend.pack(side="right", padx=(0, 14))
         tk.Label(legend, text="Ít", bg=CARD, fg=MUTED,
@@ -928,6 +983,17 @@ class FocusApp:
         tk.Label(legend, text="Nhiều", bg=CARD, fg=MUTED,
                  font=("Segoe UI", 8)).pack(side="left", padx=(5, 0))
         self._set_heat_range(self.heat_range)
+        self._tick_clock()
+
+    def _stat_tile(self, parent, caption, column):
+        tile = tk.Frame(parent, bg=BG, padx=10, pady=8,
+                        highlightthickness=1, highlightbackground=STROKE)
+        tile.grid(row=0, column=column, sticky="nsew", padx=(0, 4) if column == 0 else (4, 0))
+        tk.Label(tile, text=caption, bg=BG, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w")
+        value = tk.Label(tile, text="—", bg=BG, fg=TEXT, font=("Segoe UI", 17, "bold"))
+        value.pack(anchor="w")
+        return value
 
     def _begin_window_drag(self, event):
         if self.window_maximized:
@@ -949,22 +1015,19 @@ class FocusApp:
             self.maximize_button.config(text="□")
             return
         self.restore_geometry = self.root.geometry()
+        x, y, width, height = self._window_work_area()
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        self.window_maximized = True
+        self.maximize_button.config(text="❐")
+
+    def _window_work_area(self):
         if sys.platform == "win32":
             class Rect(ctypes.Structure):
                 _fields_ = [(name, ctypes.c_long) for name in ("left", "top", "right", "bottom")]
             work = Rect()
             if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0):
-                x, y = work.left, work.top
-                width, height = work.right - work.left, work.bottom - work.top
-            else:
-                x = y = 0
-                width, height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
-        else:
-            x = y = 0
-            width, height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
-        self.root.geometry(f"{width}x{height}+{x}+{y}")
-        self.window_maximized = True
-        self.maximize_button.config(text="❐")
+                return work.left, work.top, work.right - work.left, work.bottom - work.top
+        return 0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()
 
     def _minimize_window(self):
         self.root.overrideredirect(False)
@@ -1111,6 +1174,7 @@ class FocusApp:
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
+        self._update_timer_face(self._current_phase_progress())
 
     def _poll_instance_event(self):
         self.instance_event_after = None
@@ -1134,7 +1198,7 @@ class FocusApp:
         labels = labels or {}
         previous_focus = anchor.focus_get()
         owner = anchor.winfo_toplevel()
-        popup = tk.Toplevel(owner, bg=GREEN)
+        popup = tk.Toplevel(owner, bg=STROKE)
         self.preset_popup = popup
         popup.withdraw()
         popup.overrideredirect(True)
@@ -1159,8 +1223,8 @@ class FocusApp:
 
         for value in values:
             row = tk.Button(popup, text=labels.get(value, value), anchor="w", padx=12, pady=6,
-                            bg="#343858" if value == selected else CARD2,
-                            fg=TEXT, activebackground="#3b4069", activeforeground=TEXT,
+                            bg=SELECTED if value == selected else CARD2,
+                            fg=TEXT, activebackground=HOVER, activeforeground=TEXT,
                             bd=0, relief="flat", overrelief="flat", highlightthickness=0,
                             font=("Segoe UI", 10), cursor="hand2",
                             command=lambda name=value: dismiss(name))
@@ -1216,6 +1280,7 @@ class FocusApp:
         if not self.clock_label.winfo_exists():
             return
         self.clock_label.config(text=datetime.now().strftime("%H:%M"))
+        self.date_label.config(text=self._date_label())
         self.clock_after = self.root.after(1000, self._tick_clock)
         self._update_timeline_values()
 
@@ -1253,20 +1318,6 @@ class FocusApp:
         self._save_plan()
         self._render_timer(force_redraw=True)
         self._pulse_phase_change()
-
-    def _draw_daily_goal(self):
-        canvas = self.active_total
-        canvas.delete("all")
-        width = canvas.winfo_width()
-        if width < 40:
-            return
-        text = (f"{len(self.tracked_apps)} app đang theo dõi"
-                if self.tracked_apps else "Chưa chọn app theo dõi")
-        canvas.create_text(0, 3, anchor="nw", text=text,
-                           font=("Segoe UI", 9), fill=TEXT if self.tracked_apps else MUTED)
-        value = self._format_time(self.active_seconds) if self.tracked_apps else "—"
-        canvas.create_text(width, 3, anchor="ne", text=value,
-                           font=("Segoe UI", 9, "bold"), fill=TEXT)
 
     def _focus_count_today(self):
         return self.db.execute("SELECT COUNT(*) FROM focus_sessions WHERE day=? AND completed=1",
@@ -1409,12 +1460,13 @@ class FocusApp:
         icon = "pause" if self.timer_running else "play"
         self.start_button.config(text=text, image=icon_image(self.root, icon, TEXT, 16))
         self.start_button.icon_name = icon
-        finish_at = datetime.fromtimestamp(self._plan_finish_timestamp()).strftime("%H:%M")
-        total_seconds = sum(block["seconds"] for block in self.plan_blocks)
-        total_minutes = total_seconds // 60
-        self.plan_summary.config(
-            text=f"{len(self.plan_blocks)} pha · {total_minutes // 60}h {total_minutes % 60:02}m")
-        self.finish_summary.config(text=f"Kết thúc {finish_at}")
+        state = ("Chờ app" if self.app_focus_waiting else
+                 "Tạm dừng" if not self.timer_running and self.timeline_tick_base else "")
+        phase = PHASE_LABELS[self.phase]
+        self.phase_caption.config(text=f"{phase}  ·  {state}" if state else phase,
+                                  fg=GREEN if self.phase == "focus" else "#89d3c3")
+        self.remove_cycle_button.config(state="normal" if len(self.plan_blocks) > 1 else "disabled")
+        self.add_cycle_button.config(state="normal" if len(self.plan_blocks) <= 62 else "disabled")
         self._update_tray_badge()
         self._draw_timer_bar(force=force_redraw)
         self._draw_timeline(force=force_redraw)
@@ -1435,89 +1487,53 @@ class FocusApp:
 
     def _animate_gradient_band(self):
         self.timeline_animation_after = None
-        if not self.timer_running or not self.gradient_items:
+        if not self.timer_running or not self.gradient_items or not self.timer_canvas.winfo_viewable():
             return
         self._position_gradient_band()
-        self.timeline_animation_after = self.root.after(50, self._animate_gradient_band)
+        self.timeline_animation_after = self.root.after(40, self._animate_gradient_band)
 
     def _position_gradient_band(self):
         if not self.gradient_items or "progress" not in self.timer_items:
             return
-        width = max(1, self.timer_canvas.winfo_width())
+        canvas = self.timer_canvas
+        start, top, bottom = 2, 73, 81
+        width = max(1, canvas.winfo_width() - 4)
         # The large bar is local to the active block.  Its denominator comes
         # from that block alone; the full plan length is used only by the
         # lower timeline and its end-time summary.
         cycle_progress = self._current_cycle_progress()
         filled_width = int(width * cycle_progress)
-        self.timer_canvas.coords(self.timer_items["progress"],
-                                    0, 0, filled_width, 57)
-        self.timer_canvas.coords(self.timer_items["progress_line"],
-                                    0, 56, filled_width, 56)
-        base_rgb = (52, 59, 130) if self.phase == "focus" else (44, 61, 101)
-        background_rgb = tuple(int(CARD[i:i + 2], 16) for i in (1, 3, 5))
-        # Feather the progress endpoint into the track instead of clipping it
-        # sharply when the current phase approaches 100%.
-        fade_width = min(72.0, filled_width * 0.18)
+        base_rgb = (106, 94, 222) if self.phase == "focus" else (42, 137, 122)
+        track_rgb = (44, 47, 63)
+        fade_width = min(36.0, filled_width * 0.18)
         fade_start = max(0.0, filled_width - fade_width)
-        if self.edge_fade_items and fade_width > 0:
-            step_width = fade_width / len(self.edge_fade_items)
-            for index, item in enumerate(self.edge_fade_items):
-                blend = (index + 0.5) / len(self.edge_fade_items)
-                blend = blend * blend * (3.0 - 2.0 * blend)
-                color = "#" + "".join(
-                    f"{round(a + (b - a) * blend):02x}"
-                    for a, b in zip(base_rgb, background_rgb))
-                x1 = fade_start + index * step_width
-                x2 = min(filled_width, x1 + step_width + 0.4)
-                self.timer_canvas.coords(item, x1, 0, x2, 56)
-                self.timer_canvas.itemconfigure(item, fill=color, state="normal")
-        else:
-            for item in self.edge_fade_items:
-                self.timer_canvas.coords(item, -100, 0, -99, 0)
-        if not filled_width or not self.timer_running:
-            for item in self.gradient_items:
-                self.timer_canvas.coords(item, -100, 0, -99, 0)
+        if not filled_width:
+            canvas.itemconfigure("gradient", state="hidden")
             return
-        peak_rgb = (172, 187, 255) if self.phase == "focus" else (161, 190, 255)
-        # Keep the moving highlight long and continuous.  A short clipped
-        # band makes its trailing edge look like a hard rectangle; the tail
-        # now fades smoothly across a substantial part of the filled phase.
-        lead = max(18.0, filled_width * 0.16)
+        peak_rgb = (194, 188, 255) if self.phase == "focus" else (155, 241, 219)
+        lead = max(18.0, width * 0.20)
+        tail = max(56.0, width * 0.60)
         elapsed = time.monotonic() - (self.gradient_started_at or time.monotonic())
-        loop = (elapsed % 3.6) / 3.6 if self.timer_running else 0.0
-        tail = max(72.0, filled_width * 0.72)
-        # The highlight keeps travelling behind the progress fill. The filled
-        # portion is only a mask: the head continues beyond its right edge.
-        # Periodic copies overlap outside the mask, so wrapping at the left
-        # edge is continuous rather than stopping and fading at the endpoint.
-        period = filled_width + tail + lead
-        head = -lead + loop * period
+        # Anchor the loop to the track. Elapsed phase time only changes the mask.
+        period = width + tail + lead
+        head = -lead + (elapsed % 3.8) / 3.8 * period
         slice_width = filled_width / len(self.gradient_items)
         for index, item in enumerate(self.gradient_items):
             x1 = index * slice_width
-            x2 = min(filled_width, x1 + slice_width + 0.5)
+            x2 = min(filled_width, x1 + slice_width)
             center = (x1 + x2) / 2
-            weights = []
-            for band_head in (head - period, head, head + period):
-                distance = band_head - center
-                if distance >= 0:
-                    # Long exponential tail behind the moving head.
-                    band_weight = math.exp(-distance / tail)
-                else:
-                    # Smoothstep on the leading edge, avoiding a visible cutoff.
-                    lead_progress = max(0.0, min(1.0, 1.0 + distance / lead))
-                    band_weight = lead_progress * lead_progress * (3.0 - 2.0 * lead_progress)
-                weights.append(band_weight)
-            weight = max(weights)
-            if center > fade_start and fade_width > 0:
-                edge_progress = max(0.0, min(1.0,
-                    (filled_width - center) / fade_width))
-                edge_fade = edge_progress * edge_progress * (3.0 - 2.0 * edge_progress)
-                weight *= edge_fade
+            weight = 0.0
+            if self.timer_running:
+                distance = (head - center + lead) % period - lead
+                envelope = 1 + distance / lead if distance < 0 else max(0.0, 1 - distance / tail)
+                weight = envelope * envelope * (3 - 2 * envelope)
+            edge = min(1.0, max(0.0, (filled_width - center) / fade_width))
+            edge *= edge * (3 - 2 * edge)
             color = "#" + "".join(
-                f"{round(a + (b - a) * weight):02x}" for a, b in zip(base_rgb, peak_rgb))
-            self.timer_canvas.coords(item, x1, 0, x2, 56)
-            self.timer_canvas.itemconfigure(item, fill=color, state="normal")
+                f"{round(track + (base + (peak - base) * weight - track) * edge):02x}"
+                for base, peak, track in zip(base_rgb, peak_rgb, track_rgb))
+            canvas.coords(item, start + x1, top, start + x2 + 0.25, bottom)
+            canvas.itemconfigure(item, fill=color, state="normal")
 
     def _pulse_phase_change(self):
         self.phase_pulse = 0.0
@@ -1534,20 +1550,21 @@ class FocusApp:
         if width < 80:
             return
         durations = tuple(self._step_duration(i) for i in range(len(self.plan_blocks)))
-        key = (width, self.timeline_step, durations)
+        phases = tuple(block["phase"] for block in self.plan_blocks)
+        key = (width, self.timeline_step, self.phase, phases, durations)
         if not force and key == self.timeline_key:
             self._update_timeline_values()
             return
         canvas.delete("all")
         self.cycle_segment_items = []
         self.timeline_key = key
-        segment_widths = [max(72.0, duration / 60 * 1.35) for duration in durations]
+        segment_widths = [max(84.0, duration / 60 * 2.0) for duration in durations]
         content_width = max(width, sum(segment_widths))
         self.timeline_content_width = content_width
         self.timeline_segment_widths = segment_widths
-        canvas.configure(scrollregion=(0, 0, content_width, 40))
+        canvas.configure(scrollregion=(0, 0, content_width, 44))
 
-        colors = {"focus": "#292f62", "short": "#252c3d", "long": "#343247"}
+        colors = {"focus": SELECTED, "short": "#22353a", "long": "#293f43"}
         x = 0.0
         for index, duration in enumerate(durations):
             segment = segment_widths[index]
@@ -1556,11 +1573,15 @@ class FocusApp:
             end = x + segment - 3
             tag = f"phase-{index}"
             box = canvas.create_rectangle(
-                x, 2, end, 36, fill=colors[phase],
-                outline=GREEN if active else "", width=2 if active else 1, tags=(tag,))
+                x + 1, 4, end, 43, fill=colors[phase],
+                outline=GREEN if active and phase == "focus" else
+                "#78c8b5" if active else STROKE, width=1, tags=(tag,))
+            canvas.create_text((x + end) / 2, 14, text=PHASE_LABELS[phase],
+                               fill=TEXT if active else MUTED,
+                               font=("Segoe UI", 8), tags=(tag,))
             label = canvas.create_text(
-                (x + end) / 2, 19, text="", fill="#ffffff" if active else "#c6c9d8",
-                font=("Segoe UI", 9, "bold"), tags=(tag,))
+                (x + end) / 2, 30, text="", fill=TEXT if active else MUTED,
+                font=("Consolas", 10, "bold"), tags=(tag,))
             canvas.tag_bind(tag, "<Enter>", lambda event, i=index: self._hover_phase(event, i))
             canvas.tag_bind(tag, "<Leave>", lambda _event, i=index: self._unhover_phase(i))
             canvas.tag_bind(
@@ -1570,64 +1591,71 @@ class FocusApp:
             x += segment
 
         self.timeline_items["playhead"] = canvas.create_line(
-            0, 0, 0, 39, fill=TEXT, width=2, tags=("timeline-playhead",))
-        canvas.tag_raise(self.timeline_items["playhead"])
+            0, 1, 0, 42, fill=GREEN, width=1, state="disabled", tags=("timeline-playhead",))
 
         self._update_timeline_values()
 
     def _draw_timer_bar(self, force=False):
         canvas = self.timer_canvas
         width = canvas.winfo_width()
-        if width < 80:
+        if width < 80 or (not force and self.timer_items and self.timer_width == width):
             return
         if self.timeline_animation_after:
             self.root.after_cancel(self.timeline_animation_after)
             self.timeline_animation_after = None
         canvas.delete("all")
-        self.gradient_items = []
-        self.edge_fade_items = []
-        base_fill = "#343b82" if self.phase == "focus" else "#2c3d65"
-        accent = GREEN if self.phase == "focus" else "#a6adff"
+        self.timer_width = width
+        canvas.create_line(4, 77, width - 4, 77, fill="#2c2f3f", width=8, capstyle="round")
         self.timer_items = {
-            "progress": canvas.create_rectangle(0, 0, 0, 57, fill=base_fill, outline=""),
-            "progress_line": canvas.create_line(0, 56, 0, 56, fill=accent, width=2),
-            "clock": canvas.create_text(width / 2, 27, text="", fill=TEXT,
-                                        font=("Consolas", 29, "bold")),
+            "clock": canvas.create_text(width / 2, 32, fill=TEXT,
+                                        font=("Consolas", -60, "bold")),
         }
-        self.edge_fade_items = [
-            canvas.create_rectangle(-100, 0, -99, 56, fill=base_fill, outline="")
-            for _ in range(32)]
-        canvas.create_line(0, 56, width, 56, fill=STROKE, width=2)
         self.gradient_items = [
-            canvas.create_rectangle(-100, 0, -99, 56, fill=base_fill, outline="")
-            for _ in range(96)]
-        # Canvas items are stacked in creation order; put the countdown above
-        # both the progress fill and animated gradient so the bar never masks
-        # its digits.
+            canvas.create_rectangle(0, 0, 0, 0, outline="", tags=("gradient",), state="hidden")
+            for _ in range(80)]
         canvas.tag_raise(self.timer_items["clock"])
-        self._position_gradient_band()
+        self._update_timer_face(self._current_phase_progress())
+
+    def _update_timer_face(self, progress):
+        remaining = max(0, math.ceil(self.phase_seconds * (1 - progress)))
+        clock = f"{remaining // 60:02}:{remaining % 60:02}"
+        if self.timer_items:
+            self.timer_canvas.itemconfigure(self.timer_items["clock"],
+                                            text=f"{math.ceil(progress * 100)}%"
+                                            if self.timer_bar_hovered else clock)
+        if self.phase == "eye" and self.eye_resume_state:
+            next_label = PHASE_LABELS[self.eye_resume_state[1]]
+        elif self.timeline_step + 1 < len(self.plan_blocks):
+            next_label = PHASE_LABELS[self.plan_blocks[self.timeline_step + 1]["phase"]]
+        else:
+            next_label = "Kết thúc phiên"
+        self.next_phase_label.config(text=f"{next_label} sau {clock}" if remaining else next_label)
+        if not self.timeline_animation_after and self.timer_canvas.winfo_viewable():
+            self._position_gradient_band()
+            if self.timer_running and self.gradient_items:
+                self.timeline_animation_after = self.root.after(40, self._animate_gradient_band)
+        return remaining
 
     def _update_timeline_values(self):
+        progress = self._current_phase_progress()
+        remaining = self._update_timer_face(progress)
         if not self.timeline_items:
             return
         canvas = self.timeline_canvas
-        progress = self._current_phase_progress()
-        remaining = max(0, math.ceil(self.phase_seconds * (1 - progress)))
-        self._position_gradient_band()
         current_start = sum(segment for _box, _label, index, segment
                             in self.cycle_segment_items if index < self.timeline_step)
         current_width = next((segment for _box, _label, index, segment
                               in self.cycle_segment_items if index == self.timeline_step), 0)
-        playhead_x = current_start + current_width * progress
-        canvas.coords(self.timeline_items["playhead"], playhead_x, 0, playhead_x, 39)
+        playhead_x = current_start + 2 + max(0, current_width - 6) * progress
+        canvas.coords(self.timeline_items["playhead"], playhead_x, 0, playhead_x, 42)
+        canvas.itemconfigure(self.timeline_items["playhead"],
+                             state="hidden" if self.phase == "eye" else "disabled")
         total_seconds = sum(block["seconds"] for block in self.plan_blocks)
-        total_minutes = total_seconds // 60
-        self.plan_summary.config(
-            text=f"{len(self.plan_blocks)} pha · {total_minutes // 60}h {total_minutes % 60:02}m")
+        self.plan_summary.config(text=f"{len(self.plan_blocks)} pha  ·  {self._format_time(total_seconds)}")
         self.finish_summary.config(
             text=f"Kết thúc {self._cycle_finish_time()}")
         self._update_tray_badge()
-        for _box, label_item, index, segment in self.cycle_segment_items:
+        for _box, label_item, index, _segment in self.cycle_segment_items:
             active = index == self.timeline_step and self.phase != "eye"
             duration = self._step_duration(index)
             if active:
@@ -1635,30 +1663,17 @@ class FocusApp:
                          else f"{remaining // 60:02}:{remaining % 60:02}")
             else:
                 label = f"{max(1, round(duration / 60))}′"
-            if not active and segment < 35:
-                label = f"{max(1, round(duration / 60))}′"
             canvas.itemconfigure(label_item, text=label,
                                  fill="#ffffff" if active else "#c6c9d8",
                                  state="normal")
             canvas.tag_raise(label_item)
         self._draw_timeline_scrollbar()
-        timer_items = self.timer_items
-        if "clock" in timer_items:
-            timer_canvas = self.timer_canvas
-            timer_width = timer_canvas.winfo_width()
-            clock_text = (f"{math.ceil(progress * 100)}%" if self.timer_bar_hovered
-                          else f"{remaining // 60:02}:{remaining % 60:02}")
-            timer_canvas.itemconfigure(timer_items["clock"],
-                                       text=clock_text)
-        if self.timer_running:
-            if not self.timeline_animation_after and self.gradient_items:
-                self.timeline_animation_after = self.root.after(50, self._animate_gradient_band)
 
     def _show_phase_tip(self, event, step):
         self._hide_phase_tip()
         tip = tk.Toplevel(self.root)
         tip.overrideredirect(True)
-        tip.configure(bg=GREEN)
+        tip.configure(bg=STROKE)
         phase_name = {"focus": "Tập trung", "short": "Nghỉ ngắn", "long": "Nghỉ dài"}[
             self._phase_for_step(step)]
         finish = self._phase_finish_time(step)
@@ -1734,7 +1749,7 @@ class FocusApp:
             for key, button in size_buttons.items():
                 selected = key == value
                 button.config(
-                    bg="#343858" if selected else CARD2,
+                    bg=SELECTED if selected else CARD2,
                     fg="#ffffff" if selected else MUTED,
                     activebackground="#414776",
                     highlightthickness=1 if selected else 0,
@@ -1804,7 +1819,7 @@ class FocusApp:
                     select, sound_var.get(), choose_sound,
                     options=BREAK_SOUNDS, labels=sound_labels),
                 relief="flat", bd=0, padx=12, pady=8, cursor="hand2",
-                bg=CARD2, fg=TEXT, activebackground="#30313d",
+                bg=CARD2, fg=TEXT, activebackground=HOVER,
                 activeforeground=TEXT, highlightthickness=0,
                 font=("Segoe UI", 9, "bold"))
             select.pack(side="left", fill="x", expand=True)
@@ -2373,7 +2388,7 @@ class FocusApp:
 
     def _toggle_tracking(self):
         if not self.tracked_apps:
-            self._notify("Chưa có app theo dõi", "Bấm + rồi thêm app đang mở trước.")
+            self._notify("Chưa có app theo dõi", "Bấm “Thêm app” để chọn ứng dụng đang mở.")
             return
         self.tracking = not self.tracking
         if not self.tracking:
@@ -2466,36 +2481,30 @@ class FocusApp:
         focus = self.db.execute("SELECT COALESCE(SUM(seconds),0) FROM focus_sessions WHERE day=?",
                                 (today,)).fetchone()[0]
         self.focus_total.config(text=self._format_time(focus))
+        self.active_total.config(text=self._format_time(self.active_seconds) if self.tracked_apps else "—")
         self.tracker_button.config(
             text="Theo dõi app",
-            image=icon_image(self.root, "eye" if self.tracking else "target",
-                             "#ffffff" if self.tracking else MUTED, 16),
-            bg=GREEN if self.tracking else CARD2,
-            fg="#ffffff" if self.tracking else TEXT,
-            activebackground="#7f8aff" if self.tracking else CARD2,
-            activeforeground="#ffffff" if self.tracking else TEXT,
-            highlightbackground="#9aa4ff" if self.tracking else STROKE)
-        self.tracker_button.icon_name = "eye" if self.tracking else "target"
+            image=icon_image(self.root, "eye", TEXT if self.tracking else MUTED, 16),
+            bg=PRIMARY if self.tracking else CARD2,
+            activebackground=PRIMARY_HOVER if self.tracking else HOVER,
+            highlightbackground=GREEN if self.tracking else STROKE)
         self.tracker_button.tooltip_text = (
             "Theo dõi app đang bật · bấm để tắt" if self.tracking
             else "Theo dõi app đang tắt · bấm để bật")
-        focus_button_bg = "#575fc7" if self.app_focus_waiting else (
-            GREEN if self.app_focus_mode else CARD2)
+        focus_button_bg = SELECTED if self.app_focus_mode else CARD2 if self.tracking else CARD
         focus_button_text = (
             "Chờ app" if self.app_focus_waiting else
             "Chỉ tính khi dùng app")
         self.app_focus_button.config(
             text=focus_button_text,
-            image=icon_image(self.root, "clock",
-                             "#ffffff" if self.app_focus_mode else MUTED, 16),
+            image=(icon_image(self.root, "clock", TEXT if self.app_focus_mode else MUTED, 16)
+                   if self.tracking else ""),
             bg=focus_button_bg,
-            fg="#ffffff" if self.app_focus_mode else TEXT,
-            activebackground="#7f8aff" if self.app_focus_mode else CARD2,
-            activeforeground="#ffffff" if self.app_focus_mode else TEXT,
-            highlightbackground="#9aa4ff" if self.app_focus_mode else STROKE,
-            disabledforeground="#626474",
+            activebackground=HOVER,
+            highlightbackground=GREEN if self.app_focus_mode else STROKE,
+            disabledforeground=MUTED,
+            cursor="hand2" if self.tracking else "arrow",
             state="normal" if self.tracking else "disabled")
-        self.app_focus_button.icon_name = "clock"
         if not self.tracking:
             self.app_focus_button.tooltip_text = (
                 "Bật Theo dõi app trước để dùng chế độ này")
@@ -2515,44 +2524,47 @@ class FocusApp:
             self.app_clock_labels = {}
             for child in self.tracked_apps_frame.winfo_children():
                 child.destroy()
+            if not self.tracked_apps:
+                empty = tk.Frame(self.tracked_apps_frame, bg=BG, padx=10, pady=12,
+                                 highlightthickness=1, highlightbackground=STROKE)
+                empty.pack(fill="x", pady=3)
+                tk.Label(empty, text="Chưa chọn app", bg=BG, fg=TEXT,
+                         font=("Segoe UI", 9, "bold")).pack(anchor="w")
+                tk.Label(empty, text="Dùng “Thêm app” để chọn ứng dụng cần ghi giờ.",
+                         bg=BG, fg=MUTED, wraplength=230, justify="left",
+                         font=("Segoe UI", 9)).pack(anchor="w", pady=(3, 0))
             for app_name in self.tracked_apps:
                 key = app_name.casefold()
                 is_current = bool(self.recording_app
                                   and key == self.recording_app.casefold())
-                row_bg = "#3b438a" if is_current else CARD
+                row_bg = SELECTED if is_current else BG
                 app_row = tk.Frame(
-                    self.tracked_apps_frame, bg=row_bg, padx=9, pady=5,
-                    highlightthickness=2 if is_current else 0,
-                    highlightbackground="#9aa4ff" if is_current else CARD)
+                    self.tracked_apps_frame, bg=row_bg, padx=8, pady=4,
+                    highlightthickness=1, highlightbackground=GREEN if is_current else STROKE)
                 app_row.pack(fill="x", pady=3)
-                tk.Label(app_row, text="●" if is_current else "·", bg=row_bg,
-                         fg="#ffffff" if is_current else MUTED,
-                         font=("Segoe UI", 9 if is_current else 12, "bold")).pack(
-                             side="left", padx=(0, 8))
-                tk.Label(app_row, text=app_name, bg=row_bg,
-                         fg="#ffffff" if is_current else TEXT,
-                         font=("Segoe UI", 9, "bold" if is_current else "normal")).pack(
-                             side="left", fill="x", expand=True)
-                clock = tk.Label(app_row, text="", bg=row_bg,
-                                 fg="#ffffff" if is_current else MUTED,
+                remove = self._button(app_row, "×",
+                                      lambda name=app_name: self._remove_tracked_app(name),
+                                      quiet=True)
+                remove.config(padx=5, pady=1, fg=MUTED)
+                remove.pack(side="right", padx=(4, 0))
+                remove.tooltip_text = f"Bỏ {app_name} khỏi danh sách"
+                clock = tk.Label(app_row, text=self._format_app_clock(self.app_daily_totals.get(key, 0)),
+                                 bg=row_bg, fg=TEXT if is_current else MUTED,
                                  font=("Consolas", 9, "bold"))
-                clock.pack(side="right", padx=(8, 3))
+                clock.pack(side="right", padx=(6, 0))
                 self.app_clock_labels[key] = clock
                 if is_current:
-                    tk.Label(app_row, text="ĐANG GHI", bg=row_bg, fg="#aeb6ff",
-                             font=("Segoe UI", 7, "bold")).pack(side="right", padx=(5, 2))
-                remove = tk.Button(app_row, text="×",
-                                   command=lambda name=app_name: self._remove_tracked_app(name),
-                                   bg=row_bg, fg=MUTED, activebackground=CARD2,
-                                   activeforeground=TEXT, relief="flat", bd=0,
-                                   padx=5, pady=0, cursor="hand2",
-                                   highlightthickness=0, font=("Segoe UI", 11))
-                remove.pack(side="left", padx=(5, 0))
-                remove.tooltip_text = f"Bỏ {app_name} khỏi danh sách"
-                remove.bind("<Enter>", lambda _event, b=remove: self._schedule_tooltip(b))
-                remove.bind("<Leave>", lambda _event: self._hide_tooltip())
+                    tk.Label(app_row, text="Đang ghi", bg=row_bg, fg="#d1ccff",
+                             font=("Segoe UI", 8, "bold")).pack(side="right")
+                tk.Label(app_row, text="●" if is_current else "○", bg=row_bg,
+                         fg=GREEN if is_current else MUTED,
+                         font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 5))
+                name = tk.Label(app_row, text=app_name, bg=row_bg, fg=TEXT, anchor="w",
+                                font=("Segoe UI", 9, "bold" if is_current else "normal"))
+                name.pack(side="left", fill="x", expand=True)
+                name.tooltip_text = app_name
+                self._bind_tooltip(name)
             self._update_app_clocks()
-        self._draw_daily_goal()
         if redraw_heatmap:
             self._draw_heatmap()
 
@@ -2581,13 +2593,11 @@ class FocusApp:
         self.heat_range = value
         for label, button in self.range_buttons.items():
             selected = label == value
-            button.configure(bg="#33354a" if selected else CARD2,
+            button.configure(bg=SELECTED if selected else BG,
                              fg=TEXT if selected else MUTED,
-                             activebackground="#3d4059" if selected else "#303034",
                              activeforeground=TEXT,
-                             highlightthickness=1 if selected else 0,
-                             highlightbackground=GREEN if selected else CARD2)
-        height = {"1 tuần": 108, "1 tháng": 320, "3 tháng": 210}[value]
+                             highlightbackground=SELECTED if selected else BG)
+        height = {"1 tuần": 83, "1 tháng": 232, "3 tháng": 189}[value]
         self.heat_canvas.configure(height=height)
         self._draw_heatmap()
 
@@ -2603,16 +2613,12 @@ class FocusApp:
         return 0 if minutes == 0 else 1 if minutes < 30 else 2 if minutes < 120 else 3 if minutes < 240 else 4
 
     def _draw_month_grid(self, canvas, year, month, x, y, width, compact=False):
-        title_height = 26 if compact else 34
-        header_height = 21 if compact else 25
-        row_height = 22 if compact else 37
+        title_height = 23 if compact else 27
+        header_height = 18 if compact else 22
+        row_height = 19 if compact else 25
         row_gap = 4 if compact else 5
-        pad = 5 if compact else 8
+        pad = 4
         grid_width = width - 2 * pad
-        if not compact:
-            slot = min(104, grid_width / 7)
-            grid_width = slot * 7
-            x += (width - grid_width) / 2
         # Calendar columns always start Monday and retain six fixed week rows.
         canvas.create_text(x + width / 2, y + title_height / 2,
                            text=self._month_label(year, month), fill=TEXT,
@@ -2638,16 +2644,16 @@ class FocusApp:
                 # Neighboring dates remain visible in their real weekday slots.
                 if not in_month:
                     canvas.create_text((left + right) / 2, (top + bottom) / 2,
-                                       text=str(day.day), fill="#555761",
+                                       text=str(day.day), fill="#73788b",
                                        font=("Segoe UI", 8 if compact else 9))
                     continue
                 level = self._day_level(day, self.activity_totals)
                 fill = GREEN_LEVELS[level]
-                outline = GREEN if day == today else ""
+                outline = GREEN if day == today else STROKE if not level else ""
                 canvas.create_rectangle(left, top, right, bottom, fill=fill,
-                                        outline=outline, width=2 if day == today else 0,
+                                        outline=outline, width=1,
                                         tags=(f"d{day.isoformat()}",))
-                text_color = "#ffffff" if day == today or level >= 3 else TEXT if level else MUTED
+                text_color = "#11261c" if level == 4 else TEXT if day == today or level else MUTED
                 canvas.create_text((left + right) / 2, (top + bottom) / 2,
                                    text=str(day.day), fill=text_color,
                                    font=("Segoe UI", 8 if compact else 9,
@@ -2656,6 +2662,8 @@ class FocusApp:
                 canvas.tag_bind(f"d{day.isoformat()}", "<Enter>",
                                 lambda _e, d=day: self._show_day_tip(
                                     d, self.activity_totals.get(d.isoformat(), 0) // 60))
+                canvas.tag_bind(f"d{day.isoformat()}", "<Leave>",
+                                lambda _e: self.range_label.config(text=self.range_summary))
 
     def _draw_heatmap(self):
         if not hasattr(self, "heat_canvas"):
@@ -2695,21 +2703,23 @@ class FocusApp:
                 canvas.create_text(x1 + slot / 2, 15,
                                    text=f"{labels[col]}  {day.day}", fill=TEXT if day == today else MUTED,
                                    font=("Segoe UI", 9, "bold" if day == today else "normal"))
-                y1, y2 = 33, 76
+                y1, y2 = 30, 72
                 level = self._day_level(day, self.activity_totals)
                 canvas.create_rectangle(x1 + 4, y1, x1 + slot - 4, y2,
                                         fill=GREEN_LEVELS[level],
-                                        outline=GREEN if day == today else "",
-                                        width=2 if day == today else 0,
+                                        outline=GREEN if day == today else STROKE if not level else "",
+                                        width=1,
                                         tags=(f"d{day.isoformat()}",))
                 canvas.create_text(x1 + slot / 2, (y1 + y2) / 2, text=self._format_time(
                     self.activity_totals.get(day.isoformat(), 0)),
-                    fill=TEXT if day == today or level else MUTED,
+                    fill="#11261c" if level == 4 else TEXT if day == today or level else MUTED,
                     font=("Segoe UI", 9, "bold" if day == today else "normal"),
                     tags=(f"d{day.isoformat()}",))
                 canvas.tag_bind(f"d{day.isoformat()}", "<Enter>",
                                 lambda _e, d=day: self._show_day_tip(
                                     d, self.activity_totals.get(d.isoformat(), 0) // 60))
+                canvas.tag_bind(f"d{day.isoformat()}", "<Leave>",
+                                lambda _e: self.range_label.config(text=self.range_summary))
         elif self.heat_range == "1 tháng":
             self._draw_month_grid(canvas, today.year, today.month, 8, 2, width - 16)
         else:

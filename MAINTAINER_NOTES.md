@@ -14,7 +14,16 @@ This file is a short orientation guide for future edits. Read it before opening 
 - Constants, colors, presets, and icon loading: top of `focus-rest-desktop.py`.
 - Preset presentation: `_preset_display_text` and `_preset_display_labels`. Persisted preset keys remain unchanged for compatibility; UI labels always show focus/short/long values, while a saved custom preset reflects the current three duration settings.
 - Plan persistence and block activation: `_load_plan`, `_save_plan`, `_activate_plan_block` (around lines 180–230).
-- Main layout: `_build` (around line 500).
+- Main layout: `_build`, with a fixed title bar and a vertically scrollable page.
+  Timer, timeline, app tracking, and calendar each have their own controls. The
+  timeline consumes its wheel events before the page scroll handler runs.
+- Shared desktop styling: palette constants at the top, `_button`, `_card`,
+  `_stat_tile`, `_dialog_shell`, and `_open_preset_popup`. References for the
+  preview are [Untitled UI](https://www.untitledui.com/react/components/buttons)
+  for action hierarchy, [Tailwind UI](https://tailwindcss.com/blog/tailwind-ui-now-with-react-and-vue-support)
+  public material for dashboard grouping, [ReUI](https://reui.io/components/button-group)
+  for compact control groups, and [COSS UI](https://coss.com/ui/docs/components/toggle-group)
+  for selection and focus states. These patterns are implemented with Tk widgets.
 - Taskbar/tray behavior: `_set_taskbar_style`, `_start_tray`, `_hide_to_tray`, `_show_from_tray`.
 - Single-instance startup: `acquire_single_instance` owns a named Windows mutex. A second launch sets the named event, exits immediately, and the primary process receives it through `_poll_instance_event` to restore/raise the existing window.
 - Tray remaining-minute badge: `_build_tray_badge`, `_update_tray_badge`; updates only when the displayed minute changes.
@@ -22,7 +31,7 @@ This file is a short orientation guide for future edits. Read it before opening 
   It intentionally does not call `grab_set`: focus controls its lifetime, and its callback runs with `after_idle` only after destruction. A hidden borderless popup must never own input, otherwise it can block the whole app and appear frozen.
 - Themed notices and confirmations: `_message_dialog`, `_notify`, `_confirm`; avoid native `tkinter.messagebox`, which breaks the dark theme on Windows.
 - Timeline scrolling/drawing: `_draw_timeline`, `_draw_timeline_scrollbar`, `_timeline_mousewheel`.
-- Main phase progress and moving gradient: `_current_phase_progress`, `_current_cycle_progress`, `_position_gradient_band`, `_draw_timer_bar`. The filled duration is a visual mask; periodic band copies keep the gradient moving beyond the right edge and wrapping without a stop/fade reset. Hover state is held in `timer_bar_hovered`.
+- Main phase progress and moving gradient: `_current_phase_progress`, `_current_cycle_progress`, `_update_timer_face`, `_position_gradient_band`, `_draw_timer_bar`. The wave moves across the full track, while elapsed time in the active phase determines the visible mask. Countdown and gradient occupy separate areas. Hover state is held in `timer_bar_hovered`.
 - Timer state transitions: `_toggle_timer`, `_timer_tick`, `_complete_phase`, `_reset_timer`.
 - App tracking/dashboard: `_select_target_app`, `_tracker_tick`, `_refresh_dashboard`.
 - App-focus gate: `_tracked_app_is_active`, `_pause_for_app_focus`, `_app_focus_gate_tick`, `_toggle_app_focus_mode`. The poll is intentionally faster than the five-second activity logger so focus resumes promptly.
