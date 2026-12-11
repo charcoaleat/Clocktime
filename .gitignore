@@ -3,5 +3,7 @@ __pycache__/
 build/
 build-*/
 dist/
+outputs/
+.venv-release/
 *.spec
 spec-*/
